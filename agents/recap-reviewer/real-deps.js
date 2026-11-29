@@ -465,6 +465,19 @@ export async function realDeps() {
             metafields: await s.getMetafields(resource, r.id),
           };
         },
+        // The link target's live title, a fallback anchor when the model's
+        // anchor is not in the article. Exact handle match only.
+        async targetTitle(target) {
+          if (!target?.handle) return null;
+          const s = await shopify();
+          let r = null;
+          if (target.resourceType === 'article') r = (await liveArticle(target.handle))?.article || null;
+          else if (target.resourceType === 'collection') {
+            r = await byHandle(s.getCustomCollections, target.handle) || await byHandle(s.getSmartCollections, target.handle);
+          } else if (target.resourceType === 'product') r = await byHandle(s.getProducts, target.handle);
+          else if (target.resourceType === 'page') r = await byHandle(s.getPages, target.handle);
+          return r?.title || null;
+        },
         generateSerpCopy: makeSerpCopyGenerator({ client: (client = client || new Anthropic()) }),
         async injectBuyBox(html, postMeta) {
           const { injectIntoHtml, loadAvgScrollDepth } = await import('../featured-product-injector/index.js');
