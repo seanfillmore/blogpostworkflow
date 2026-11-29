@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates } from '../../lib/growth-actions.js';
+import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig } from '../../lib/growth-actions.js';
 import { seoCopyViolationsForItem } from '../../lib/queue-autoapply.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
@@ -403,4 +403,66 @@ test('link with no applicable anchor at all is downgraded', async () => {
   assert.equal(r.items.length, 0);
   assert.match(r.downgraded[0].reason, /no safe prose occurrence of "shea butter cream"/);
   assert.deepEqual(deps.written, []);
+});
+
+// ── review rulings ──────────────────────────────────────────────────────────
+
+test('negated lists: a term inside a no/without/free-of list is not a claim', () => {
+  assert.deepEqual(ungroundedIngredients('Lotion free of parabens and aloe.', LOTION_CFG.text), []);
+  assert.deepEqual(ungroundedIngredients('Made without added fragrance or shea.', LOTION_CFG.text), []);
+  assert.deepEqual(ungroundedIngredients('Free of parabens, made with aloe.', LOTION_CFG.text), ['aloe']);
+  assert.deepEqual(ungroundedIngredients('No parabens. Rich in shea.', LOTION_CFG.text), ['shea']);
+});
+
+test('new terms are covered (cocoa, mango butter, castor, chamomile, vanilla, lemon, witch hazel, green tea, salicylic)', () => {
+  const hits = ungroundedIngredients('cocoa, mango butter, castor, chamomile, vanilla, lemon, witch hazel, green tea and salicylic', LOTION_CFG.text);
+  assert.deepEqual(hits.sort(), ['castor', 'chamomile', 'cocoa', 'green tea', 'lemon', 'mango butter', 'salicylic', 'vanilla', 'witch hazel']);
+});
+
+test('ingredients ground on the page family when known, all families when not', async () => {
+  const cfg = loadIngredientConfig();
+  assert.equal(ingredientFamilyFor(page('non-toxic-body-lotion', 'collection'), 'Non-Toxic Body Lotion', cfg), 'lotion');
+  assert.equal(ingredientFamilyFor(page('coconut-lotion', 'product'), 'Whatever', cfg), 'lotion');
+  assert.equal(ingredientFamilyFor(page('gift-ideas', 'collection'), 'Gift Ideas', cfg), null);
+  // Beeswax is in the cream and lip balm, not the lotion: refused on a lotion page.
+  const bees = { seo_title: 'Non-Toxic Body Lotion (Fragrance-Free)', seo_description: 'A beeswax body lotion for dry skin, made without synthetic fragrance or dyes at all.' };
+  const c1 = fakeClient(bees, bees);
+  const out = await makeSerpCopyGenerator({ client: c1 })(page('non-toxic-body-lotion', 'collection'), serpRec('non-toxic-body-lotion', 'collection'), collCtx);
+  assert.ok(out.error);
+  assert.match(out.error, /beeswax/);
+  // Unknown family: all families ground it.
+  const giftCtx = { ...collCtx, currentTitle: 'Gift Ideas – Real Skin Care', sourceTitle: 'Gift Ideas – Real Skin Care' };
+  const gift = { seo_title: 'Gift Ideas (Fragrance-Free Picks)', seo_description: 'Beeswax lip balm and coconut oil gifts for anyone with dry skin, made without synthetic fragrance.' };
+  const c2 = fakeClient(gift);
+  const ok = await makeSerpCopyGenerator({ client: c2 })(page('gift-ideas', 'collection'), serpRec('gift-ideas', 'collection'), giftCtx);
+  assert.equal(ok.error, undefined, ok.error);
+});
+
+test('a standalone year in the old title is never a required ranking word', async () => {
+  const yrCtx = { ...collCtx, currentTitle: 'Best Body Lotion 2025 – Real Skin Care', sourceTitle: 'Best Body Lotion 2025 – Real Skin Care' };
+  const good = { seo_title: 'Body Lotion for Dry Skin (Fragrance-Free)', seo_description: 'Coconut oil and jojoba body lotion for dry skin, made without synthetic fragrance.' };
+  const client = fakeClient(good);
+  const out = await makeSerpCopyGenerator({ client, ingredientConfig: LOTION_CFG })(page('best-body-lotion', 'article'), serpRec('best-body-lotion'), yrCtx);
+  assert.equal(out.error, undefined, out.error);
+  assert.doesNotMatch(client.calls[0].messages[0].content, /ranking words in the title, in any order: [^\n]*2025/);
+});
+
+test('fallback anchors need two words', () => {
+  assert.deepEqual(linkAnchorCandidates('our lotion pick', 'Lotion', 'lotion'), ['our lotion pick']);
+});
+
+test('alreadyLinks matches the target path on any host', () => {
+  const t = page('coconut-lotion', 'product');
+  assert.equal(alreadyLinks('<a href="https://realskincare-com.myshopify.com/products/coconut-lotion?v=1">x</a>', t), true);
+  assert.equal(alreadyLinks('<a href="/products/coconut-lotion-2">x</a>', t), false);
+});
+
+test('no fallback anchor when the article already links to the target', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p>See <a href="/products/coconut-lotion">this</a>. A coconut lotion helps.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Coconut Lotion',
+  });
+  const r = await buildGrowthItems([linkRec('post', 'our SLS-free coconut oil lotion')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.match(r.downgraded[0].reason, /no safe prose occurrence/);
 });

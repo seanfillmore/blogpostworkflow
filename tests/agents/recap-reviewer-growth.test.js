@@ -223,7 +223,7 @@ test('held entries are reported in ledger.held with their reason', async () => {
 
 // ── real-deps: safe revert (I5), queue mark (minor d), non-article cooldown (I4) ──
 
-import { performSerpRevert, markQueueItemRevertedIn } from '../../agents/recap-reviewer/real-deps.js';
+import { performSerpRevert, markQueueItemRevertedIn, lookupTargetTitle } from '../../agents/recap-reviewer/real-deps.js';
 
 function fakeShop(current) {
   const log = { upserts: [], deletes: [] };
@@ -266,4 +266,13 @@ test('minor d: markQueueItemRevertedIn stamps the item so the dashboard cannot r
 test('I4: the candidate edit fact uses growthEditVerdict, so a collection sees its own change events', () => {
   const src = readFileSync('agents/recap-reviewer/real-deps.js', 'utf8');
   assert.match(src, /mayEdit: \(target, kind\) => growthEditVerdict\(target, kind\)/);
+});
+
+test('lookupTargetTitle is best effort: a Shopify error returns null', async () => {
+  const boom = async () => { throw new Error('HTTP 429'); };
+  assert.equal(await lookupTargetTitle({ handle: 'coconut-lotion', resourceType: 'product' }, boom, boom), null);
+  const s = async () => ({ getProducts: async () => { throw new Error('HTTP 500'); } });
+  assert.equal(await lookupTargetTitle({ handle: 'coconut-lotion', resourceType: 'product' }, s, boom), null);
+  const ok = async () => ({ getProducts: async () => [{ handle: 'coconut-lotion-2', title: 'Wrong' }, { handle: 'coconut-lotion', title: 'Coconut Lotion' }] });
+  assert.equal(await lookupTargetTitle({ handle: 'coconut-lotion', resourceType: 'product' }, ok, boom), 'Coconut Lotion');
 });

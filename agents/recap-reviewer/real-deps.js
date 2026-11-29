@@ -135,6 +135,30 @@ export function markQueueItemRevertedIn(queueDir, slug, reason, now = new Date()
   return item;
 }
 
+/**
+ * A link target's live title by exact handle, or null. BEST EFFORT: a Shopify
+ * error returns null, so a lookup failure can never drop a link the model's own
+ * anchor would have applied.
+ */
+export async function lookupTargetTitle(target, shopify, liveArticle) {
+  try {
+    if (!target?.handle) return null;
+    const byHandle = async (list, handle) => (await list({ handle, limit: 250 }) || []).find((r) => r.handle === handle) || null;
+    let r = null;
+    if (target.resourceType === 'article') r = (await liveArticle(target.handle))?.article || null;
+    else {
+      const s = await shopify();
+      if (target.resourceType === 'collection') {
+        r = await byHandle(s.getCustomCollections, target.handle) || await byHandle(s.getSmartCollections, target.handle);
+      } else if (target.resourceType === 'product') r = await byHandle(s.getProducts, target.handle);
+      else if (target.resourceType === 'page') r = await byHandle(s.getPages, target.handle);
+    }
+    return r?.title || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function realDeps() {
   const exec = makeExec({ root: ROOT });
   const env = loadEnv();
@@ -466,18 +490,8 @@ export async function realDeps() {
           };
         },
         // The link target's live title, a fallback anchor when the model's
-        // anchor is not in the article. Exact handle match only.
-        async targetTitle(target) {
-          if (!target?.handle) return null;
-          const s = await shopify();
-          let r = null;
-          if (target.resourceType === 'article') r = (await liveArticle(target.handle))?.article || null;
-          else if (target.resourceType === 'collection') {
-            r = await byHandle(s.getCustomCollections, target.handle) || await byHandle(s.getSmartCollections, target.handle);
-          } else if (target.resourceType === 'product') r = await byHandle(s.getProducts, target.handle);
-          else if (target.resourceType === 'page') r = await byHandle(s.getPages, target.handle);
-          return r?.title || null;
-        },
+        // anchor is not in the article. Best effort: never throws.
+        targetTitle: async (target) => lookupTargetTitle(target, shopify, liveArticle),
         generateSerpCopy: makeSerpCopyGenerator({ client: (client = client || new Anthropic()) }),
         async injectBuyBox(html, postMeta) {
           const { injectIntoHtml, loadAvgScrollDepth } = await import('../featured-product-injector/index.js');
