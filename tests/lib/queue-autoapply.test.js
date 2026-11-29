@@ -369,3 +369,14 @@ test('growth expiry is decided before the health-claim gate', () => {
   });
   assert.equal(decide(old).action, 'dismiss');
 });
+
+test('I6: a growth-serp item on a CTR experiment page is skipped with that reason, before the cap', () => {
+  const item = { slug: 'growth-serp-soap-20261129', trigger: 'growth-serp', target_handle: 'soap', status: 'pending', created_at: new Date().toISOString() };
+  const d = decide(item, { ctrProtected: new Set(['soap']) });
+  assert.deepEqual([d.action, d.reason], ['skip', 'CTR experiment page']);
+  assert.equal(decide(item, { ctrProtected: new Set(['other']) }).action, 'apply');
+  const body = { ...item, slug: 'growth-buy-box-soap-20261129', trigger: 'growth-buy-box' };
+  assert.equal(decide(body, { ctrProtected: new Set(['soap']) }).action, 'apply', 'only search copy is protected');
+  const plan = planRun([item], { ctrProtected: new Set(['soap']) }, { cap: 5 });
+  assert.equal(plan.apply.length, 0);
+});

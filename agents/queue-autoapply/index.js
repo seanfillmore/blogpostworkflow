@@ -32,6 +32,15 @@
  *   LEAVE    everything else, including the pdp-builder artifacts that share
  *            this directory with a different schema.
  *
+ * Growth items (growth-serp / growth-buy-box / growth-link, from
+ * lib/growth-actions.js) skip the editor gate and its repair loop entirely: a
+ * growth-serp writes two metafields and touches no post directory, and a body
+ * item is the LIVE body plus one deterministic card or link, so there is no
+ * prose for the editor to judge and nothing for a repair agent to rewrite.
+ * They still pass the health-claim gate, the live-article edit gate, the CTR
+ * experiment check and the per-run cap, and a body item is refused (dismissed)
+ * at write time if its article or its live body changed since it was built.
+ *
  * At most 5 LIVE applies per run (lib/queue-autoapply.js MAX_APPLIES_PER_RUN);
  * dismissals are uncapped because they touch nothing but a local JSON file.
  * Every applied item gets a backup captured BEFORE the write and a
@@ -55,7 +64,11 @@ import { listQueueItems, writeItem } from '../performance-engine/lib/queue.js';
 import { getContentPath, ROOT as POSTS_ROOT } from '../../lib/posts.js';
 import { loadClusterHold, corroboratedClassification, holdBanner } from '../../lib/cluster-hold.js';
 import { planRun, cooldownTargets, targetSlugFor, editKindForItem, MAX_APPLIES_PER_RUN, DECISION_LABELS } from '../../lib/queue-autoapply.js';
-import { applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, growthGateTarget, PostEditGateError } from '../../lib/queue-apply.js';
+import {
+  applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, growthGateTarget, growthEditVerdict,
+  resolveGrowthArticle, isGrowthBodyItem, GrowthIdentityError, PostEditGateError,
+} from '../../lib/queue-apply.js';
+import { ctrProtectedHandles } from '../../lib/ctr-protected.js';
 import { mayEditLivePost } from '../../lib/post-edit-gate.js';
 import { revertPlanFor } from '../../lib/queue-revert.js';
 import { checkEditGate, runEditGateWithRepair } from '../../lib/edit-gate-repair.js';
@@ -69,6 +82,8 @@ const QUEUE_DIR = join(ROOT, 'data', 'performance-queue');
 const REPORT_DIR = join(ROOT, 'data', 'reports', 'queue-autoapply');
 
 const REFRESH_TRIGGERS = new Set(['quick-win', 'flop-refresh', 'low-ctr-meta', 'legacy-flop', 'growth-buy-box', 'growth-link']);
+const isGrowthItem = (item) => typeof item?.trigger === 'string' && item.trigger.startsWith('growth-');
+export const GROWTH_GATE_SKIPPED = 'skipped (growth item)';
 
 /**
  * Shopify calls, imported lazily. lib/shopify.js throws at import time without
@@ -108,9 +123,21 @@ export async function buildProductCounts(items, deps) {
  * applied, and return its path. Nothing is applied without one — "revertible"
  * has to be true at the moment of the write, not aspirationally afterwards.
  *
+ * Growth items never copy anything: a growth-serp writes only metafields (no
+ * backup, no post directory touched), and a growth body item carries its own
+ * `.backup.html`, the LIVE body it was built from. A body item's article is
+ * resolved by handle and checked against the id it recorded (throws
+ * GrowthIdentityError; the caller dismisses it).
+ *
  * @returns {string|null} backup path, or null when this item edits no post body
  */
-function ensureBackup(item, log) {
+export function ensureBackup(item, log) {
+  if (item?.trigger === 'growth-serp') return null;
+  if (isGrowthBodyItem(item)) {
+    resolveGrowthArticle(item);
+    const own = item.backup_html_path;
+    return own && own.endsWith('.backup.html') && existsSync(own) ? own : null;
+  }
   const postSlug = findPostMeta(targetSlugFor(item))?.meta?.slug || targetSlugFor(item);
   const contentPath = getContentPath(postSlug);
   if (!existsSync(contentPath)) return null; // page/product items have no post body
@@ -139,9 +166,13 @@ function ensureBackup(item, log) {
  * repairs are part of what ships. A gate that never clears puts the original
  * body back before returning.
  *
- * @returns {{pass:boolean, reason?:string, attempts:number}}
+ * Growth items skip it entirely (see the header): no staging, no editor run,
+ * no repair agent, and nothing written to the post directory.
+ *
+ * @returns {{pass:boolean, reason?:string, attempts:number, gate?:string}}
  */
-function gateItem(item, { dryRun, log }) {
+export function gateItem(item, { dryRun, log, runRepair = runEditGateWithRepair, checkGate = checkEditGate }) {
+  if (isGrowthItem(item)) return { pass: true, attempts: 0, gate: GROWTH_GATE_SKIPPED };
   const postSlug = findPostMeta(targetSlugFor(item))?.meta?.slug || targetSlugFor(item);
   const contentPath = getContentPath(postSlug);
   const staged = REFRESH_TRIGGERS.has(item.trigger)
@@ -151,7 +182,7 @@ function gateItem(item, { dryRun, log }) {
   if (dryRun) {
     // Read the standing verdict only. Staging and repair both mutate the post
     // directory and spend Anthropic calls, which a dry run must not do.
-    const gate = checkEditGate(postSlug);
+    const gate = checkGate(postSlug);
     return { ...gate, attempts: 0, dry: true };
   }
 
@@ -161,7 +192,7 @@ function gateItem(item, { dryRun, log }) {
     log('      staged refreshed HTML for the editor gate');
   }
 
-  const { gate, attempts } = runEditGateWithRepair(postSlug, { log: (m) => log(`   ${m}`) });
+  const { gate, attempts } = runRepair(postSlug, { log: (m) => log(`   ${m}`) });
 
   if (staged) {
     if (gate.pass) {
@@ -179,8 +210,12 @@ function gateItem(item, { dryRun, log }) {
  * Put the pre-refresh body back into content.html after a failed apply, so a
  * local file never claims a change that never reached Shopify.
  */
-function unstageRefresh(item, log) {
+export function unstageRefresh(item, log) {
   if (!REFRESH_TRIGGERS.has(item.trigger)) return;
+  // Growth items are never staged (gateItem skips them), and their backup is
+  // the live body, not the mirror: copying it over content.html would drop the
+  // mirror's injected schema for nothing.
+  if (isGrowthItem(item)) return;
   if (!item.backup_html_path || !existsSync(item.backup_html_path)) return;
   const postSlug = findPostMeta(targetSlugFor(item))?.meta?.slug || targetSlugFor(item);
   const contentPath = getContentPath(postSlug);
@@ -223,7 +258,7 @@ async function capturePreviousMeta(item, deps) {
  * pure planner as data, so it can skip a held page BEFORE the per-run cap.
  * @returns {Map<string, object>} item.slug → verdict (+ kind, target)
  */
-function buildEditGate(items) {
+export function buildEditGate(items) {
   const out = new Map();
   for (const item of items) {
     if (item?.status !== 'pending' || typeof item.slug !== 'string') continue;
@@ -234,7 +269,15 @@ function buildEditGate(items) {
     const kind = editKindForItem(item, { opportunityAgent });
     if (!kind) continue;
     const slug = targetSlugFor(item);
-    const target = item.trigger.startsWith('growth-') ? growthGateTarget(item) : editGateTargetFor(findPostMeta(slug)?.meta, slug);
+    if (isGrowthItem(item)) {
+      let target;
+      // An article that no longer matches is dismissed at apply (ensureBackup);
+      // no verdict here, so the planner does not hold it as "edit gate".
+      try { target = growthGateTarget(item); } catch (err) { if (err instanceof GrowthIdentityError) continue; throw err; }
+      out.set(item.slug, { ...growthEditVerdict(target, kind), target });
+      continue;
+    }
+    const target = editGateTargetFor(findPostMeta(slug)?.meta, slug);
     out.set(item.slug, { ...mayEditLivePost(target, kind), target });
   }
   return out;
@@ -268,7 +311,10 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
   const productCounts = deps ? await buildProductCounts(items, deps) : new Map();
 
   const editGate = buildEditGate(items);
-  const plan = planRun(items, { clusters, cooldown, productCounts, editGate }, { cap });
+  // CTR experiment pages at run time: a page can join a wave after its growth
+  // item was built, and a rewrite there removes the control for the whole wave.
+  const ctrProtected = ctrProtectedHandles(ROOT);
+  const plan = planRun(items, { clusters, cooldown, productCounts, editGate, ctrProtected }, { cap });
   log(`  ${items.length} item(s) in the queue → ${plan.apply.length} to apply, ${plan.dismiss.length} to dismiss, ${plan.skip.length} left alone (cap ${cap}/run).\n`);
 
   const applied = [];
@@ -295,7 +341,24 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
   for (const { item } of plan.apply) {
     log(`\n  → apply    ${item.slug} [${item.trigger}]`);
 
-    if (!dryRun) item.backup_html_path = ensureBackup(item, log) || item.backup_html_path;
+    if (!dryRun || isGrowthBodyItem(item)) {
+      try {
+        const backup = ensureBackup(item, log);
+        if (!dryRun) item.backup_html_path = backup || item.backup_html_path;
+      } catch (err) {
+        if (!(err instanceof GrowthIdentityError)) throw err;
+        log(`      ✗ dismiss: ${err.message}`);
+        if (!dryRun) {
+          item.status = 'dismissed';
+          item.dismissed_reason = err.dismissReason;
+          item.dismissed_by = 'queue-autoapply';
+          item.dismissed_at = new Date().toISOString();
+          writeItem(item);
+        }
+        dismissed.push({ slug: item.slug, trigger: item.trigger, reason: err.dismissReason });
+        continue;
+      }
+    }
 
     // A refresh OVERWRITES a live article body. Without a backup that write is
     // irreversible, so it does not happen — no exception, no override.
@@ -366,7 +429,7 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
       item.approved_at = new Date().toISOString();
       item.approved_by = 'queue-autoapply';
       if (revertPlan) item.revert_plan = revertPlan;
-      item.autoapply = { ...(item.autoapply || {}), applied_at: new Date().toISOString(), gate_attempts: gate.attempts, revertible: !!revertPlan };
+      item.autoapply = { ...(item.autoapply || {}), applied_at: new Date().toISOString(), gate_attempts: gate.attempts, revertible: !!revertPlan, ...(gate.gate ? { gate: gate.gate } : {}) };
       writeItem(item);
 
       log(`      ✓ applied${revertPlan ? '' : ' (NOT automatically revertible — recorded)'}`);

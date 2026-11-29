@@ -102,3 +102,80 @@ test('the agent is wired into the daily scheduler after its producers', () => {
   assert.ok(autoapplyAt > sched.indexOf('agents/calendar-runner/index.js --run'), 'after the content pipeline');
   assert.ok(autoapplyAt > sched.indexOf('product-optimizer/index.js --publish-approved'), 'after the approved-item publishers');
 });
+
+// ── growth items: no editor gate, no repair, no post-dir writes (final review) ──
+
+import { mkdirSync, writeFileSync, rmSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { getPostDir, getMetaPath, getContentPath } from '../../lib/posts.js';
+import { gateItem, ensureBackup, unstageRefresh, buildEditGate, GROWTH_GATE_SKIPPED } from '../../agents/queue-autoapply/index.js';
+import { GrowthIdentityError } from '../../lib/queue-apply.js';
+
+function withPost(handle, meta, fn) {
+  const dir = getPostDir(handle);
+  mkdirSync(dir, { recursive: true });
+  try {
+    writeFileSync(getMetaPath(handle), JSON.stringify({ slug: handle, ...meta }));
+    writeFileSync(getContentPath(handle), '<script type="application/ld+json">{}</script><p>mirror</p>');
+    writeFileSync(join(dir, 'editor-report.md'), '## Verdict\nBLOCKED: needs_rebuild\n- missing product CTA\n');
+    return fn(dir);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const snapshot = (dir) => readdirSync(dir).sort().map((f) => [f, readFileSync(join(dir, f), 'utf8')]);
+
+test('C2: a growth-buy-box with a failing editor report is passed without the editor gate or any repair', () => {
+  const handle = `zz-autoapply-c2-${process.pid}`;
+  withPost(handle, { shopify_handle: handle, shopify_article_id: 77 }, (dir) => {
+    const before = snapshot(dir);
+    const item = { slug: `growth-buy-box-${handle}-20261129`, trigger: 'growth-buy-box', target_handle: handle, shopify_article_id: 77, refreshed_html_path: join(dir, 'nope.html'), backup_html_path: join(dir, 'nope.backup.html') };
+    const repair = () => { throw new Error('repair loop must not run for a growth item'); };
+    const check = () => { throw new Error('editor gate must not run for a growth item'); };
+    for (const dryRun of [false, true]) {
+      const g = gateItem(item, { dryRun, log: () => {}, runRepair: repair, checkGate: check });
+      assert.deepEqual(g, { pass: true, attempts: 0, gate: GROWTH_GATE_SKIPPED });
+    }
+    assert.deepEqual(snapshot(dir), before, 'nothing staged or rewritten in the post directory');
+    // A non-growth item still goes through the repair loop.
+    let ran = false;
+    gateItem({ slug: handle, trigger: 'quick-win' }, { dryRun: false, log: () => {}, runRepair: () => { ran = true; return { gate: { pass: true }, attempts: 0 }; } });
+    assert.equal(ran, true);
+  });
+});
+
+test('I3: a collection growth-serp touches nothing in a same-named post directory', () => {
+  const handle = `zz-autoapply-i3-${process.pid}`;
+  withPost(handle, { shopify_article_id: 5 }, (dir) => {
+    const before = snapshot(dir);
+    const item = { slug: `growth-serp-${handle}-20261129`, trigger: 'growth-serp', target_handle: handle, resource_type: 'collection', collection_kind: 'custom', resource_id: 1 };
+    assert.equal(ensureBackup(item, () => {}), null);
+    assert.equal(gateItem(item, { dryRun: false, log: () => {}, runRepair: () => { throw new Error('no'); } }).gate, GROWTH_GATE_SKIPPED);
+    unstageRefresh(item, () => {});
+    assert.deepEqual(snapshot(dir), before);
+    assert.equal(existsSync(join(ROOT, 'data', 'performance-queue', `${item.slug}.backup.html`)), false);
+  });
+});
+
+test('C1: ensureBackup refuses a growth body item whose handle now resolves to another article; buildEditGate gives no verdict', () => {
+  const handle = `zz-autoapply-c1-${process.pid}`;
+  withPost(handle, { shopify_handle: handle, shopify_article_id: 77 }, (dir) => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'autoapply-c1-'));
+    try {
+      const backup = join(tmpDir, 'x.backup.html');
+      writeFileSync(backup, '<p>live</p>');
+      const item = { slug: `growth-link-${handle}-20261129`, trigger: 'growth-link', status: 'pending', target_handle: handle, shopify_article_id: 555, backup_html_path: backup };
+      assert.throws(() => ensureBackup(item, () => {}), GrowthIdentityError);
+      assert.equal(buildEditGate([item]).has(item.slug), false);
+      // Same article: its own live-body backup is kept, nothing copied from the mirror.
+      assert.equal(ensureBackup({ ...item, shopify_article_id: 77 }, () => {}), backup);
+      unstageRefresh({ ...item, shopify_article_id: 77 }, () => {});
+      assert.match(readFileSync(getContentPath(handle), 'utf8'), /ld\+json/, 'the mirror is never overwritten by the live-body backup');
+    } finally { rmSync(tmpDir, { recursive: true, force: true }); }
+  });
+});
+
+test('I6: the agent passes the run-time CTR experiment pages into the planner', () => {
+  const src = readFileSync(join(ROOT, 'agents/queue-autoapply/index.js'), 'utf8');
+  assert.match(src, /const ctrProtected = ctrProtectedHandles\(ROOT\);/);
+  assert.match(src, /planRun\(items, \{ clusters, cooldown, productCounts, editGate, ctrProtected \}/);
+});
