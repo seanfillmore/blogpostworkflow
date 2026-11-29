@@ -221,12 +221,15 @@ test('filterRepeatAsks hides a 3-day-old repeat and shows an 8-day-old one with 
   const now = Date.parse('2026-11-29T00:00:00Z');
   const ask = (m) => ({ action: 'ask', move: m });
   const hist = {
-    'brand search': { first_shown: '2026-11-26T00:00:00Z', last_shown: '2026-11-26T00:00:00Z' },
-    'cream bundle': { first_shown: '2026-11-21T00:00:00Z', last_shown: '2026-11-28T00:00:00Z' },
+    'brand search': { first_shown: '2026-11-01T00:00:00Z', last_shown: '2026-11-26T00:00:00Z' },
+    'cream bundle': { first_shown: '2026-11-01T00:00:00Z', last_shown: '2026-11-21T00:00:00Z' },
   };
   const { recs, history } = filterRepeatAsks([ask('Pause "Brand Search"'), ask('Review "Cream Bundle"'), ask('Brand new "Idea"'), { action: 'serp-copy', move: 'x' }], hist, now);
   assert.deepEqual(recs.map((r) => r.move), ['Review "Cream Bundle"', 'Brand new "Idea"', 'x']);
-  assert.equal(recs[0].since, '2026-11-21T00:00:00Z');
+  assert.equal(recs[0].since, '2026-11-01T00:00:00Z');
+  assert.deepEqual(history['brand search'], hist['brand search']);
+  assert.equal(history['cream bundle'].first_shown, '2026-11-01T00:00:00Z');
+  assert.equal(history['cream bundle'].last_shown, '2026-11-29T00:00:00.000Z');
   assert.ok(history.idea);
   assert.equal(hist.idea, undefined);
 });
