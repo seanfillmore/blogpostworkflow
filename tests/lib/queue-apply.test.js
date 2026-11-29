@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  planCollectionGap, matchProductsForGap, publishCollectionGap, fixUnclosedHtml, isArticleGoneError, publishBlogRefresh,
+  planCollectionGap, matchProductsForGap, publishCollectionGap, fixUnclosedHtml, isArticleGoneError, publishBlogRefresh, applyItem, publishSerpMeta, PostEditGateError,
 } from '../../lib/queue-apply.js';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { getContentPath, getMetaPath, getPostDir } from '../../lib/posts.js';
@@ -184,5 +184,82 @@ test('publishBlogRefresh skips stamping when no notes were offered', async () =>
     const deps = refreshDeps({ stampFounderNoteUses: () => { called = true; return []; } });
     await publishBlogRefresh(item, deps);
     assert.equal(called, false);
+  });
+});
+
+// ── growth triggers ──────────────────────────────────────────────────────────
+
+const serpItem = (over = {}) => ({
+  slug: 'best-soap', trigger: 'growth-serp', resource_type: 'article', resource_id: 42,
+  proposed_meta: { seo_title: 'Best Soap for Tattoos', seo_description: 'A gentle bar for new tattoos.' },
+  ...over,
+});
+
+function serpDeps(over = {}) {
+  const writes = []; const gates = []; const records = [];
+  return {
+    writes, gates, records,
+    upsertMetafield: async (...a) => { writes.push(a); },
+    mayEditLivePost: (t, k) => { gates.push([t, k]); return { allowed: true }; },
+    recordMaterialEdit: (...a) => records.push(a),
+    ...over,
+  };
+}
+
+test('growth-serp writes both metafields to the right resource and records serp', async () => {
+  for (const [item, resource] of [
+    [serpItem(), 'articles'],
+    [serpItem({ resource_type: 'product' }), 'products'],
+    [serpItem({ resource_type: 'page' }), 'pages'],
+    [serpItem({ resource_type: 'collection', collection_kind: 'custom' }), 'custom_collections'],
+    [serpItem({ resource_type: 'collection', collection_kind: 'smart' }), 'smart_collections'],
+  ]) {
+    const deps = serpDeps();
+    await applyItem(item, deps);
+    assert.deepEqual(deps.writes.map((w) => [w[0], w[1], w[3]]), [[resource, 42, 'title_tag'], [resource, 42, 'description_tag']]);
+    assert.deepEqual(deps.gates, [['best-soap', 'serp']]);
+    assert.deepEqual(deps.records, [['best-soap', 'serp', 'queue-apply']]);
+  }
+});
+
+test('growth-serp refused by the gate throws PostEditGateError and writes nothing', async () => {
+  const deps = serpDeps({ mayEditLivePost: () => ({ allowed: false, reason: 'frozen' }) });
+  await assert.rejects(() => publishSerpMeta(serpItem(), deps), PostEditGateError);
+  assert.equal(deps.writes.length, 0);
+  assert.equal(deps.records.length, 0);
+});
+
+test('growth-serp on a collection with no collection_kind is refused before any write', async () => {
+  const deps = serpDeps();
+  await assert.rejects(() => publishSerpMeta(serpItem({ resource_type: 'collection' }), deps), /collection_kind/);
+  assert.equal(deps.writes.length, 0);
+});
+
+test('growth-buy-box uses the enhance kind and does not stamp last_refreshed_at', async () => {
+  await withRefreshPost({}, async ({ slug, item }) => {
+    const gates = []; const records = [];
+    const deps = refreshDeps({
+      mayEditLivePost: (t, k) => { gates.push(k); return { allowed: true }; },
+      recordMaterialEdit: (t, k) => records.push(k),
+    });
+    const r = await applyItem({ ...item, trigger: 'growth-buy-box' }, deps);
+    assert.equal(r.published, true);
+    assert.deepEqual(gates, ['enhance']);
+    assert.deepEqual(records, ['enhance']);
+    assert.equal(deps.writes.some((w) => 'last_refreshed_at' in w), false);
+  });
+});
+
+test('quick-win still gates and records rewrite and stamps last_refreshed_at', async () => {
+  await withRefreshPost({}, async ({ item }) => {
+    const gates = []; const records = [];
+    const deps = refreshDeps({
+      mayEditLivePost: (t, k) => { gates.push(k); return { allowed: true }; },
+      recordMaterialEdit: (t, k) => records.push(k),
+    });
+    await applyItem({ ...item, trigger: 'quick-win' }, deps);
+    assert.deepEqual(gates, ['rewrite']);
+    assert.deepEqual(records, ['rewrite']);
+    assert.ok(deps.writes.some((w) => 'last_refreshed_at' in w));
   });
 });

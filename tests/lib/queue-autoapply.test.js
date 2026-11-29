@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   decide, planRun, cooldownTargets, targetSlugFor, isKnownSchema, collectionGapText,
-  MAX_APPLIES_PER_RUN, MAX_GATE_ATTEMPTS,
+  MAX_APPLIES_PER_RUN, MAX_GATE_ATTEMPTS, GROWTH_EXPIRE_DAYS, growthExpired, editKindForItem, AUTO_APPLY_TRIGGERS,
 } from '../../lib/queue-autoapply.js';
 import { classifyClusters } from '../../lib/cluster-revenue.js';
 import { WIDE_ORDERS } from '../helpers/cluster-fixtures.js';
@@ -306,4 +306,54 @@ test('planRun collects the decisions it found', () => {
   assert.equal(decisions.length, 1, 'only the permanently-stuck item');
   assert.equal(decisions[0].item.slug, 'stuck');
   assert.equal(decisions[0].decision, 'editor-gate-exhausted');
+});
+
+// ── growth-* triggers ────────────────────────────────────────────────────────
+
+const growth = (over = {}) => ({
+  slug: 'best-soap', trigger: 'growth-serp', status: 'pending', created_at: new Date().toISOString(),
+  resource_type: 'article', resource_id: 1,
+  proposed_meta: { seo_title: 'Best Soap for Tattoos', seo_description: 'A gentle bar for new tattoos.' },
+  ...over,
+});
+
+test('growth triggers are auto-apply triggers with the right edit kinds', () => {
+  for (const t of ['growth-serp', 'growth-buy-box', 'growth-link']) assert.ok(AUTO_APPLY_TRIGGERS.has(t));
+  for (const rt of ['article', 'collection', 'product', 'page']) {
+    assert.equal(editKindForItem(growth({ resource_type: rt })), 'serp');
+  }
+  assert.equal(editKindForItem(growth({ trigger: 'growth-buy-box' })), 'enhance');
+  assert.equal(editKindForItem(growth({ trigger: 'growth-link' })), 'enhance');
+});
+
+test('decide applies a pending growth-serp when the edit gate allows it', () => {
+  const editGate = new Map([['best-soap', { allowed: true, kind: 'serp' }]]);
+  assert.equal(decide(growth(), { editGate }).action, 'apply');
+});
+
+test('decide skips a growth-serp the edit gate refuses', () => {
+  const editGate = new Map([['best-soap', { allowed: false, kind: 'serp', reason: 'inside the 28-day window' }]]);
+  const d = decide(growth(), { editGate });
+  assert.equal(d.action, 'skip');
+  assert.equal(d.gate, 'edit-gate');
+});
+
+test('decide dismisses a 15-day-old pending growth item, carrying the last skip reason', () => {
+  const old = growth({ created_at: new Date(Date.now() - 15 * 86400000).toISOString(), autoapply: { last_skip_reason: 'edit gate (serp): frozen' } });
+  const d = decide(old, { editGate: new Map([['best-soap', { allowed: false, kind: 'serp', reason: 'frozen' }]]) });
+  assert.equal(d.action, 'dismiss');
+  assert.match(d.reason, /expired after 14 days: edit gate \(serp\): frozen/);
+});
+
+test('growthExpired ignores non-growth, non-pending and fresh items', () => {
+  const old = new Date(Date.now() - 20 * 86400000).toISOString();
+  assert.equal(growthExpired(pending({ created_at: old })), false);
+  assert.equal(growthExpired(growth({ created_at: old, status: 'published' })), false);
+  assert.equal(growthExpired(growth()), false);
+  assert.equal(growthExpired(growth({ created_at: old })), true);
+});
+
+test('GROWTH_EXPIRE_DAYS matches the growth ledger EXPIRE_DAYS', async () => {
+  const { EXPIRE_DAYS } = await import('../../lib/growth-ledger.js');
+  assert.equal(GROWTH_EXPIRE_DAYS, EXPIRE_DAYS);
 });

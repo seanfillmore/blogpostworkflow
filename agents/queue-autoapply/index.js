@@ -55,7 +55,7 @@ import { listQueueItems, writeItem } from '../performance-engine/lib/queue.js';
 import { getContentPath, ROOT as POSTS_ROOT } from '../../lib/posts.js';
 import { loadClusterHold, corroboratedClassification, holdBanner } from '../../lib/cluster-hold.js';
 import { planRun, cooldownTargets, targetSlugFor, editKindForItem, MAX_APPLIES_PER_RUN, DECISION_LABELS } from '../../lib/queue-autoapply.js';
-import { applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, PostEditGateError } from '../../lib/queue-apply.js';
+import { applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, PostEditGateError } from '../../lib/queue-apply.js';
 import { mayEditLivePost } from '../../lib/post-edit-gate.js';
 import { revertPlanFor } from '../../lib/queue-revert.js';
 import { checkEditGate, runEditGateWithRepair } from '../../lib/edit-gate-repair.js';
@@ -68,7 +68,7 @@ const ROOT = join(__dirname, '..', '..');
 const QUEUE_DIR = join(ROOT, 'data', 'performance-queue');
 const REPORT_DIR = join(ROOT, 'data', 'reports', 'queue-autoapply');
 
-const REFRESH_TRIGGERS = new Set(['quick-win', 'flop-refresh', 'low-ctr-meta', 'legacy-flop']);
+const REFRESH_TRIGGERS = new Set(['quick-win', 'flop-refresh', 'low-ctr-meta', 'legacy-flop', 'growth-buy-box', 'growth-link']);
 
 /**
  * Shopify calls, imported lazily. lib/shopify.js throws at import time without
@@ -199,8 +199,11 @@ function runOpportunity(item, log) {
 
 /** Previously-live SEO metafields, read before we overwrite them. */
 async function capturePreviousMeta(item, deps) {
-  const resource = item.trigger === 'page-meta-rewrite' ? 'pages'
+  let resource = item.trigger === 'page-meta-rewrite' ? 'pages'
     : item.trigger === 'product-meta-rewrite' ? 'products' : null;
+  if (item.trigger === 'growth-serp') {
+    try { resource = metafieldResourceFor(item); } catch { return undefined; }
+  }
   if (!resource || !item.resource_id) return undefined;
   try {
     const fields = await deps.getMetafields(resource, item.resource_id);
@@ -410,6 +413,15 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     editHeld.push({ slug: s.item.slug, trigger: s.item.trigger, target: s.editGate?.target || targetSlugFor(s.item), kind: s.editGate?.kind || null, reason: s.editGate?.reason || s.reason, until: s.editGate?.until || null });
   }
   for (const h of editHeld) log(`  ⏸ edit gate  ${h.slug} [${h.trigger}] — ${h.reason} (left pending)`);
+
+  // The growth ledger shows why a growth item is held from this field.
+  if (!dryRun) {
+    for (const { item, reason } of plan.skip) {
+      if (typeof item?.trigger !== 'string' || !item.trigger.startsWith('growth-')) continue;
+      item.autoapply = { ...(item.autoapply || {}), last_skip_reason: reason, last_skipped_at: new Date().toISOString() };
+      writeItem(item);
+    }
+  }
 
   for (const { item, reason, gate } of plan.skip) {
     if (gate === 'health-claim' || gate === 'edit-gate') continue; // already reported above

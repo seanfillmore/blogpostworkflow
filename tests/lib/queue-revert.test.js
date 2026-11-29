@@ -98,3 +98,25 @@ test('a revert with nothing captured fails loudly instead of reporting success',
     /Backup HTML missing/,
   );
 });
+
+test('growth-serp revert plan targets the right resource and falls back to original tags', async () => {
+  const { revertPlanFor } = await import('../../lib/queue-revert.js');
+  const item = {
+    trigger: 'growth-serp', slug: 'x', resource_type: 'collection', collection_kind: 'smart', resource_id: 9,
+    proposed_meta: { original_title_tag: 'Old T', original_description_tag: 'Old D' },
+  };
+  const plan = revertPlanFor(item);
+  assert.equal(plan.resource, 'smart_collections');
+  assert.deepEqual(plan.previous, { title_tag: 'Old T', description_tag: 'Old D' });
+  assert.deepEqual(revertPlanFor(item, { previous: { title_tag: 'P', description_tag: null } }).previous, { title_tag: 'P', description_tag: null });
+  assert.equal(revertPlanFor({ ...item, resource_type: 'article' }).resource, 'articles');
+});
+
+test('growth-buy-box and growth-link revert from backup_html_path like a blog refresh', async () => {
+  const { revertPlanFor } = await import('../../lib/queue-revert.js');
+  for (const trigger of ['growth-buy-box', 'growth-link']) {
+    const plan = revertPlanFor({ trigger, slug: 'a', backup_html_path: '/tmp/a.backup.html' });
+    assert.equal(plan.kind, 'blog-html');
+    assert.equal(plan.backup_html_path, '/tmp/a.backup.html');
+  }
+});
