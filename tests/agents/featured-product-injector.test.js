@@ -11,6 +11,7 @@ import {
   pickRelevantProduct,
   buildCtaCopy,
   linkedProductCounts,
+  injectIntoHtml,
 } from '../../agents/featured-product-injector/index.js';
 
 // ── rankProductsByRelevance: score the whole catalog vs the post ──────────────
@@ -346,4 +347,24 @@ test('plain product links are unchanged — the old behaviour is preserved exact
 test('a collection or blog link is still not a product link', () => {
   const html = '<a href="/collections/lotion">c</a><a href="/blogs/news/products/fake">b</a>';
   assert.deepEqual(linkedProductCounts(html), []);
+});
+
+// ── injectIntoHtml: product lookup is injectable (lib/growth-actions.js) ──────
+test('injectIntoHtml uses an injected getProducts and never needs lib/shopify.js', async () => {
+  const calls = [];
+  const getProducts = async (q) => {
+    calls.push(q);
+    return [{ handle: 'coconut-lotion', title: 'Coconut Body Lotion', tags: 'lotion,body', product_type: 'Lotion', images: [], variants: [{ price: '24.00' }] }];
+  };
+  const html = '<p>Dry skin needs a good body lotion every day.</p><p>Apply after a shower.</p>';
+  const r = await injectIntoHtml(html, 40, null, null, { target_keyword: 'body lotion', title: 'Best Body Lotion' }, { getProducts });
+  assert.equal(r.skipped, false);
+  assert.equal(r.productHandle, 'coconut-lotion');
+  assert.match(r.html, /rsc-featured-product/);
+  assert.ok(calls.length >= 1);
+});
+
+test('injectIntoHtml stays idempotent with an injected lookup', async () => {
+  const r = await injectIntoHtml('<div class="rsc-featured-product"></div>', 40, null, null, {}, { getProducts: async () => { throw new Error('not called'); } });
+  assert.equal(r.skipped, true);
 });

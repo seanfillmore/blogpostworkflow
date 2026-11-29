@@ -1,0 +1,247 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY } from '../../lib/growth-actions.js';
+import { seoCopyViolationsForItem } from '../../lib/queue-autoapply.js';
+import { LLM_MODELS } from '../../config/llm-models.js';
+
+const NOW = new Date('2026-11-29T12:00:00Z');
+const ORIGIN = 'https://www.realskincare.com';
+
+const page = (handle, resourceType = 'article', n = 1) => ({
+  n, handle, resourceType,
+  path: resourceType === 'article' ? `/blogs/news/${handle}` : `/${resourceType === 'collection' ? 'collections' : 'products'}/${handle}`,
+  url: `${ORIGIN}${resourceType === 'article' ? `/blogs/news/${handle}` : `/collections/${handle}`}`,
+});
+const serpRec = (handle, type) => ({ action: 'serp-copy', status: 'agent-doing', page: page(handle, type), move: 'Rewrite the title', evidence: 'The page has 4,200 impressions.', dollars_low: 10, dollars_high: 50 });
+const buyRec = (handle) => ({ action: 'buy-box', status: 'agent-doing', page: page(handle), move: 'Add a buy box', evidence: 'No buy path.', dollars_low: 10, dollars_high: 50 });
+const linkRec = (handle, anchor = 'body lotion') => ({
+  action: 'internal-link', status: 'agent-doing', page: page(handle), targetPage: page('coconut-lotion', 'product'),
+  anchor, move: 'Link to the lotion', evidence: 'Readers ask.', dollars_low: 10, dollars_high: 50,
+});
+const askRec = { action: 'ask', status: 'needs-decision', move: 'Raise the ad budget', evidence: 'x', dollars_low: 1, dollars_high: 2, ask_key: 'raise ad budget' };
+
+const BODY = '<p>Our body lotion is made with coconut oil.</p><p>More prose here.</p>';
+
+function makeDeps(over = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'growth-actions-'));
+  const queueDir = join(root, 'queue');
+  const refreshDir = join(root, 'refresh');
+  mkdirSync(queueDir, { recursive: true });
+  mkdirSync(refreshDir, { recursive: true });
+  const written = [];
+  return {
+    queueDir, refreshDir, written,
+    liveBody: async () => ({ html: BODY, articleId: 11, blogId: 22 }),
+    resourceFor: async (p) => ({
+      resourceId: 555,
+      collectionKind: p.resourceType === 'collection' ? 'custom' : undefined,
+      title: 'Old Title',
+      bodyHtml: BODY,
+      metafields: [
+        { namespace: 'global', key: 'title_tag', value: 'Old Title Tag' },
+        { namespace: 'global', key: 'description_tag', value: 'Old description tag.' },
+      ],
+    }),
+    generateSerpCopy: async () => ({ seo_title: 'Best Natural Body Lotion for Dry Skin (2026)', seo_description: 'A clean coconut oil lotion that absorbs fast.' }),
+    injectBuyBox: async (html) => ({ html: `${html}<div class="rsc-featured-product">card</div>`, skipped: false }),
+    postMetaFor: () => ({ target_keyword: 'body lotion', title: 'Body Lotion' }),
+    measure: async (p) => ({ window: { from: '2026-10-31', to: '2026-11-27' }, clicks: 40, ctr: 0.01, handle: p.handle }),
+    writeFile: (path, text) => { written.push(path); writeFileSync(path, text); },
+    ...over,
+  };
+}
+
+const readItem = (deps, slug) => JSON.parse(readFileSync(join(deps.queueDir, `${slug}.json`), 'utf8'));
+
+test('5 page recs produce at most 3 items, the rest downgraded', async () => {
+  assert.equal(MAX_GROWTH_ITEMS_PER_DAY, 3);
+  const deps = makeDeps();
+  const recs = ['a', 'b', 'c', 'd', 'e'].map((h) => serpRec(h));
+  const r = await buildGrowthItems(recs, deps, NOW);
+  assert.equal(r.items.length, 3);
+  assert.equal(r.entries.length, 3);
+  assert.deepEqual(r.items.map((i) => i.target_handle), ['a', 'b', 'c']);
+  assert.equal(r.downgraded.length, 2);
+  assert.match(r.downgraded[0].reason, /daily cap of 3/);
+  assert.equal(readdirSync(deps.queueDir).length, 3);
+});
+
+test('serp item carries originals from metafields and a matching ledger entry', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([serpRec('best-lotion')], deps, NOW);
+  const item = readItem(deps, 'growth-serp-best-lotion');
+  assert.equal(item.trigger, 'growth-serp');
+  assert.equal(item.slug, 'growth-serp-best-lotion');
+  assert.equal(item.target_handle, 'best-lotion');
+  assert.equal(item.resource_type, 'article');
+  assert.equal(item.resource_id, 555);
+  assert.equal(item.status, 'pending');
+  assert.equal(item.created_at, NOW.toISOString());
+  assert.equal(item.proposed_meta.original_title_tag, 'Old Title Tag');
+  assert.equal(item.proposed_meta.original_description_tag, 'Old description tag.');
+  assert.equal(item.proposed_meta.seo_title, 'Best Natural Body Lotion for Dry Skin (2026)');
+  assert.equal(item.summary.why, 'The page has 4,200 impressions.');
+  assert.equal(seoCopyViolationsForItem(item), null);
+
+  const [entry] = r.entries;
+  assert.equal(entry.queueItem, 'growth-serp-best-lotion');
+  assert.equal(entry.action, 'serp-copy');
+  assert.equal(entry.handle, 'best-lotion');
+  assert.equal(entry.baseline.handle, 'best-lotion');
+  assert.equal(entry.baseline.clicks, 40);
+  assert.equal(entry.original_title_tag, 'Old Title Tag');
+  assert.equal(entry.original_description_tag, 'Old description tag.');
+  assert.equal(item.growth_rec_id, entry.id);
+});
+
+test('serp on a collection carries collection_kind; absent tags record null', async () => {
+  const deps = makeDeps({
+    resourceFor: async () => ({ resourceId: 9, collectionKind: 'smart', title: 'Lotions', bodyHtml: '', metafields: [] }),
+  });
+  await buildGrowthItems([serpRec('lotions', 'collection')], deps, NOW);
+  const item = readItem(deps, 'growth-serp-lotions');
+  assert.equal(item.collection_kind, 'smart');
+  assert.equal(item.resource_type, 'collection');
+  assert.equal(item.proposed_meta.original_title_tag, null);
+  assert.equal(item.proposed_meta.original_description_tag, null);
+});
+
+test('generator {error} downgrades the rec and creates nothing', async () => {
+  const deps = makeDeps({ generateSerpCopy: async () => ({ error: 'health gate refused twice' }) });
+  const r = await buildGrowthItems([serpRec('x')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.equal(r.entries.length, 0);
+  assert.equal(r.downgraded[0].reason, 'health gate refused twice');
+  assert.equal(r.recs[0].status, 'needs-decision');
+  assert.equal(r.recs[0].downgraded_reason, 'health gate refused twice');
+  assert.deepEqual(deps.written, []);
+});
+
+test('link with an absent anchor is downgraded', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([linkRec('post', 'shea butter cream')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.equal(r.downgraded[0].reason, 'no safe prose occurrence of "shea butter cream"');
+  assert.deepEqual(deps.written, []);
+});
+
+test('link with a present anchor writes the linked body and backup', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([linkRec('post')], deps, NOW);
+  assert.equal(r.items.length, 1);
+  const item = readItem(deps, 'growth-link-post');
+  assert.equal(item.trigger, 'growth-link');
+  const html = readFileSync(item.refreshed_html_path, 'utf8');
+  assert.match(html, /<a href="https:\/\/www\.realskincare\.com\/collections\/coconut-lotion" title="Coconut Lotion">body lotion<\/a>/);
+  assert.equal(readFileSync(item.backup_html_path, 'utf8'), BODY);
+});
+
+test('buy-box writes both files and an item pointing at them', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([buyRec('post')], deps, NOW);
+  const item = readItem(deps, 'growth-buy-box-post');
+  assert.equal(item.trigger, 'growth-buy-box');
+  assert.equal(item.target_handle, 'post');
+  assert.equal(item.resource_type, 'article');
+  assert.equal(item.refreshed_html_path, join(deps.refreshDir, 'post-growth-20261129.html'));
+  // ensureBackup in agents/queue-autoapply keeps a backup only when it ends .backup.html
+  assert.equal(item.backup_html_path, join(deps.refreshDir, 'post-growth-20261129.backup.html'));
+  assert.match(readFileSync(item.refreshed_html_path, 'utf8'), /rsc-featured-product/);
+  assert.equal(readFileSync(item.backup_html_path, 'utf8'), BODY);
+  assert.equal(r.entries[0].queueItem, 'growth-buy-box-post');
+  assert.equal(r.entries[0].baseline.clicks, 40);
+});
+
+test('buy-box skipped downgrades with the injector reason', async () => {
+  const deps = makeDeps({ injectBuyBox: async (html) => ({ html, skipped: true, reason: 'no relevant product' }) });
+  const r = await buildGrowthItems([buyRec('post')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.equal(r.downgraded[0].reason, 'no relevant product');
+  assert.deepEqual(deps.written, []);
+});
+
+test('a dependency that throws downgrades only that rec', async () => {
+  const deps = makeDeps({ liveBody: async () => { throw new Error('HTTP 429'); } });
+  const r = await buildGrowthItems([buyRec('post'), serpRec('other')], deps, NOW);
+  assert.equal(r.items.length, 1);
+  assert.match(r.downgraded[0].reason, /HTTP 429/);
+});
+
+test('ask recs are passed through untouched', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([askRec, serpRec('a')], deps, NOW);
+  assert.equal(r.recs[0], askRec);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.downgraded.length, 0);
+});
+
+test('an existing pending item is not overwritten', async () => {
+  const deps = makeDeps();
+  const path = join(deps.queueDir, 'growth-serp-a.json');
+  writeFileSync(path, JSON.stringify({ slug: 'growth-serp-a', status: 'pending', created_at: '2026-11-20T00:00:00Z' }));
+  const r = await buildGrowthItems([serpRec('a')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.equal(r.downgraded[0].reason, 'already queued');
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).created_at, '2026-11-20T00:00:00Z');
+});
+
+test('growth items already created today count toward the daily cap', async () => {
+  const deps = makeDeps();
+  writeFileSync(join(deps.queueDir, 'growth-serp-z.json'), JSON.stringify({ slug: 'growth-serp-z', trigger: 'growth-serp', status: 'pending', created_at: '2026-11-29T01:00:00Z' }));
+  writeFileSync(join(deps.queueDir, 'growth-serp-y.json'), JSON.stringify({ slug: 'growth-serp-y', trigger: 'growth-serp', status: 'pending', created_at: '2026-11-28T01:00:00Z' }));
+  const r = await buildGrowthItems(['a', 'b', 'c'].map((h) => serpRec(h)), deps, NOW);
+  assert.equal(r.items.length, 2);
+});
+
+// ── makeSerpCopyGenerator ────────────────────────────────────────────────────
+
+const fakeClient = (...replies) => {
+  let i = 0; const calls = [];
+  return {
+    calls,
+    messages: {
+      create: async (p) => {
+        calls.push(p);
+        const r = replies[Math.min(i++, replies.length - 1)];
+        return { content: [{ type: 'text', text: JSON.stringify(r) }], stop_reason: 'end_turn' };
+      },
+    },
+  };
+};
+const ctx = { currentTitle: 'Body Lotion Guide', currentDescription: 'All about lotion.', bodyHtml: '<p>Coconut oil body lotion for dry skin.</p>' };
+
+test('generator returns gated copy on the standard tier with em dashes stripped', async () => {
+  const client = fakeClient({ seo_title: 'Best Body Lotion for Dry Skin (2026)', seo_description: 'Clean coconut oil lotion — absorbs fast.' });
+  const gen = makeSerpCopyGenerator({ client });
+  const out = await gen(page('body-lotion-guide'), serpRec('body-lotion-guide'), ctx);
+  assert.equal(out.seo_title, 'Best Body Lotion for Dry Skin (2026)');
+  assert.ok(!out.seo_description.includes('—'));
+  assert.equal(client.calls[0].model, LLM_MODELS.standard);
+  assert.match(client.calls[0].messages[0].content, /Body Lotion Guide/);
+});
+
+test('generator retries a reordered title once, then returns {error}', async () => {
+  const same = { seo_title: 'Lotion Guide Body', seo_description: 'All about lotion.' };
+  const client = fakeClient(same, same);
+  const out = await makeSerpCopyGenerator({ client })(page('p'), serpRec('p'), ctx);
+  assert.equal(client.calls.length, 2);
+  assert.ok(out.error);
+  assert.match(client.calls[1].messages[0].content, /cosmetic rewrite|paraphrase|new CTR-bearing/);
+});
+
+test('generator rejects a count the body does not contain', async () => {
+  const bad = { seo_title: '7 Best Body Lotions for Dry Skin', seo_description: 'Our picks.' };
+  const client = fakeClient(bad, bad);
+  const out = await makeSerpCopyGenerator({ client })(page('p'), serpRec('p'), ctx);
+  assert.ok(out.error);
+  assert.match(client.calls[1].messages[0].content, /7/);
+});
+
+test('generator turns an unparseable reply into {error}', async () => {
+  const client = { messages: { create: async () => ({ content: [{ type: 'text', text: 'nope' }], stop_reason: 'end_turn' }) } };
+  const out = await makeSerpCopyGenerator({ client })(page('p'), serpRec('p'), ctx);
+  assert.ok(out.error);
+});
