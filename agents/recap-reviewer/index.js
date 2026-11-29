@@ -385,48 +385,76 @@ async function growthStep({ deps, apply, clock, pastCutoff }) {
     } catch (e) { fail('measure step', e); }
   }
 
-  // (4) Recommendations from a closed candidate list.
+  // (4) Recommendations from a closed candidate list (model calls: not past the cutoff).
   let recs = [];
   let askHistory = ledger?.asks || {};
-  try {
-    const inputs = await deps.gatherGrowthInputs();
-    const facts = await deps.growthFacts(inputs);
-    let open = new Set();
-    try { open = openHandles(entries); } catch (e) { fail('open-handle check', e); }
-    const candidates = steps.buildCandidates(inputs, { ...facts, open });
-    growth.candidatesExcluded = candidates.excluded.length;
-    const g = await deps.generateGrowthRecs(inputs, candidates);
-    growth.dropped = g?.dropped || [];
-    if (g?.reason) reasons.push(g.reason);
-    const filtered = steps.filterRepeatAsks(g?.recs || [], askHistory, now);
-    recs = filtered.recs;
-    askHistory = filtered.history;
-  } catch (e) { fail('recommendation step', e); }
+  if (pastCutoff()) reasons.push(`recommendations ${DEFERRED}`);
+  else {
+    try {
+      const inputs = await deps.gatherGrowthInputs();
+      const facts = await deps.growthFacts(inputs);
+      let open = new Set();
+      try { open = openHandles(entries); } catch (e) { fail('open-handle check', e); }
+      const candidates = steps.buildCandidates(inputs, { ...facts, open });
+      growth.candidatesExcluded = candidates.excluded.length;
+      const g = await deps.generateGrowthRecs(inputs, candidates);
+      growth.dropped = g?.dropped || [];
+      if (g?.reason) reasons.push(g.reason);
+      const filtered = steps.filterRepeatAsks(g?.recs || [], askHistory, now);
+      recs = filtered.recs;
+      askHistory = filtered.history;
+    } catch (e) { fail('recommendation step', e); }
+  }
 
-  // (5) Page recs become gated queue items (written only with --apply).
+  const downgradePageRecs = (why, only = () => true) => {
+    recs = recs.map((r) => {
+      if (!PAGE_ACTIONS.includes(r?.action) || !only(r)) return r;
+      const { queue_item: _q, ...rest } = r;
+      const d = { ...rest, status: 'needs-decision', downgraded_reason: why };
+      growth.downgraded.push({ rec: d, reason: why });
+      return d;
+    });
+  };
+
+  // (5) Page recs become gated queue items. Their files are buffered here and
+  // written only after the ledger holds their entries (step 6): a queue item
+  // with no ledger entry would go live unmeasured.
   const newEntries = [];
+  const pendingWrites = [];
+  let itemDeps = null;
   if (!ledger || pastCutoff()) {
-    const why = ledger ? DEFERRED : 'growth ledger unreadable, so the change could not be measured';
-    recs = recs.map((r) => (PAGE_ACTIONS.includes(r?.action) ? { ...r, status: 'needs-decision', downgraded_reason: why } : r));
-    growth.downgraded = recs.filter((r) => r.downgraded_reason).map((r) => ({ rec: r, reason: why }));
+    downgradePageRecs(ledger ? DEFERRED : 'growth ledger unreadable, so the change could not be measured');
   } else if (recs.length) {
     try {
-      const itemDeps = deps.growthItemDeps();
-      const built = await steps.buildGrowthItems(recs, apply ? itemDeps : { ...itemDeps, writeFile: () => {} }, now);
+      itemDeps = deps.growthItemDeps();
+      const built = await steps.buildGrowthItems(recs, { ...itemDeps, writeFile: (path, text) => pendingWrites.push([path, text]) }, now);
       recs = built.recs;
       growth.downgraded = built.downgraded;
       newEntries.push(...built.entries);
       growth.queued = built.entries.map((e) => ({ id: e.id, handle: e.handle, action: e.action, queue_item: e.queueItem }));
     } catch (e) { fail('queue step', e); }
   }
-  growth.recs = recs;
 
-  // (6) Save the ledger.
-  const all = [...entries, ...newEntries];
-  try { growth.ledger.rollup = rollup(all); } catch (e) { fail('rollup', e); }
+  // (6) Save the ledger, then (only then) write the queue items and refresh files.
+  let saved = !apply;
   if (apply && ledger) {
-    try { await deps.saveLedger({ ...ledger, entries: all, asks: askHistory }); } catch (e) { fail('saving the growth ledger', e); }
+    try {
+      await deps.saveLedger({ ...ledger, entries: [...entries, ...newEntries], asks: askHistory });
+      saved = true;
+    } catch (e) { fail('saving the growth ledger', e); }
   }
+  if (apply && !saved && newEntries.length) {
+    const created = new Set(newEntries.map((e) => e.queueItem));
+    downgradePageRecs('growth ledger could not be saved, so no item was queued', (r) => created.has(r.queue_item));
+    growth.queued = [];
+    newEntries.length = 0;
+  } else if (apply && saved) {
+    for (const [path, text] of pendingWrites) {
+      try { itemDeps.writeFile(path, text); } catch (e) { fail(`writing ${path}`, e); break; }
+    }
+  }
+  growth.recs = recs;
+  try { growth.ledger.rollup = rollup([...entries, ...newEntries]); } catch (e) { fail('rollup', e); }
 
   if (!recs.length && !reasons.length) reasons.push('no recommendation passed the checks');
   if (reasons.length) growth.reason = reasons.join('; ');

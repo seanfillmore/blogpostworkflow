@@ -172,3 +172,36 @@ test('an unreadable ledger saves nothing and downgrades page recs instead of que
   assert.equal(serp.status, 'needs-decision');
   assert.match(serp.downgraded_reason, /ledger/);
 });
+
+test('the ledger is saved BEFORE any queue item is written; a failed save writes no item', async () => {
+  const order = [];
+  const ok = fakeDeps();
+  const baseItemDeps = ok.growthItemDeps;
+  ok.growthItemDeps = () => ({ ...baseItemDeps(), writeFile: (p, t) => { order.push('write'); writeFileSync(p, t); } });
+  const baseSave = ok.saveLedger;
+  ok.saveLedger = (l) => { order.push('save'); baseSave(l); };
+  await runReview(ok, { apply: true, now: MORNING });
+  assert.deepEqual(order, ['save', 'write']);
+
+  const deps = fakeDeps({ saveLedger: () => { throw new Error('disk full'); } });
+  const r = await runReview(deps, { apply: true, now: MORNING });
+  assert.equal(deps.written.length, 0, 'no queue or refresh file');
+  assert.equal(queueFiles(deps).length, 0);
+  assert.match(r.growth.reason, /saving the growth ledger failed: disk full/);
+  assert.deepEqual(r.growth.queued, []);
+  const serp = r.growth.recs.find((x) => x.action === 'serp-copy');
+  assert.equal(serp.status, 'needs-decision');
+  assert.equal(serp.queue_item, undefined);
+  assert.match(serp.downgraded_reason, /could not be saved/);
+});
+
+test('crossing the cutoff before recommendations: no generation, no items, reason says deferred, ledger still saved', async () => {
+  let late = false;
+  const deps = fakeDeps({ loadLedger: () => { late = true; return { entries: [], asks: {} }; } });
+  const clock = () => new Date(late ? '2026-11-29T14:31:00.000Z' : '2026-11-29T11:05:00.000Z');
+  const r = await runReview(deps, { apply: true, now: clock });
+  assert.ok(!deps.names().includes('generateGrowthRecs'));
+  assert.equal(queueFiles(deps).length, 0);
+  assert.match(r.growth.reason, /deferred to tomorrow/);
+  assert.ok(deps.names().includes('saveLedger'));
+});

@@ -351,7 +351,9 @@ export async function realDeps() {
         const gsc = await import('../../lib/gsc.js');
         const base = await gsc.getBlogPerformanceForRange(baseWin.from, baseWin.to);
         const cur = await gsc.getBlogPerformanceForRange(curWin.from, curWin.to);
-        return Number.isFinite(base?.ctr) && Number.isFinite(cur?.ctr) ? cur.ctr - base.ctr : null;
+        // A window with no impressions has no CTR to compare, not a CTR of 0.
+        if (!base?.impressions || !cur?.impressions) return null;
+        return Number.isFinite(base.ctr) && Number.isFinite(cur.ctr) ? cur.ctr - base.ctr : null;
       } catch { return null; }
     },
     // Restore the prior title_tag / description_tag, or delete one we created.

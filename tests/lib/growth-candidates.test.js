@@ -47,6 +47,19 @@ test('candidateUrls reads the real report shapes: quick-wins slug rows, seo-impa
   assert.equal(c.serp[0].resourceType, 'article');
 });
 
+test('mayEdit gets the queue gate target: article handle, else <resourceType>:<handle>', () => {
+  const seen = [];
+  buildCandidates(inputs(art('a'), { path: '/collections/lotion' }, { path: '/products/coconut-lotion' }, { path: '/pages/about' }), facts({
+    mayEdit: (t, k) => { seen.push(`${k}|${t}`); return ok(); },
+  }));
+  assert.ok(seen.includes('serp|a'));
+  assert.ok(seen.includes('enhance|a'));
+  assert.ok(seen.includes('serp|collection:lotion'));
+  assert.ok(seen.includes('serp|product:coconut-lotion'));
+  assert.ok(seen.includes('serp|page:about'));
+  assert.ok(!seen.some((x) => x === 'serp|lotion'));
+});
+
 test('an eligible article lands in serp, buyBox and link sources, numbered from 1', () => {
   const r = buildCandidates(inputs(art('a'), art('b')), facts());
   for (const list of [r.serp, r.buyBox, r.link.sources]) assert.deepEqual(list.map((c) => c.n), [1, 2]);
