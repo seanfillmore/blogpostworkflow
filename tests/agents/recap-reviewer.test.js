@@ -74,6 +74,11 @@ function fakeDeps(over = {}) {
     postArticleRef: async () => null,
     listFixCheckouts: async () => [],
     // growth
+    loadLedger: () => ({ entries: [], asks: {} }),
+    saveLedger: log('saveLedger'),
+    readQueueItem: () => null,
+    growthFacts: async () => ({}),
+    growthItemDeps: () => ({}),
     gatherGrowthInputs: async () => ({ missing: [] }),
     generateGrowthRecs: log('generateGrowthRecs', { recs: [{ move: 'm' }], dropped: [] }),
     // output

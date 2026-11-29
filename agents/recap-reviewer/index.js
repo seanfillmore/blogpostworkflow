@@ -39,6 +39,10 @@ import { MAX_RUN_MINUTES } from '../../scripts/check-scheduler-heartbeat.mjs';
 import { planDecision, executeDecision } from './decisions.js';
 import { runRemovals } from './removal.js';
 import { runFixUnit } from './fix.js';
+import { syncWithQueue, concludeDue, openHandles, rollup } from '../../lib/growth-ledger.js';
+import { buildCandidates } from '../../lib/growth-candidates.js';
+import { filterRepeatAsks, PAGE_ACTIONS } from '../../lib/growth-recs.js';
+import { buildGrowthItems } from '../../lib/growth-actions.js';
 
 export const CUTOFF_UTC = '14:30';
 const CUTOFF_MIN = 14 * 60 + 30;
@@ -318,14 +322,115 @@ async function review(deps, { apply, clock, today, report }) {
   if (pastCutoff()) report.growth = { recs: [], reason: DEFERRED };
   else {
     try {
-      const g = await deps.generateGrowthRecs(await deps.gatherGrowthInputs());
-      report.growth = (g?.recs?.length || g?.reason) ? g : { ...(g || {}), recs: g?.recs || [], reason: 'no recommendation passed the checks' };
+      report.growth = await growthStep({ deps, apply, clock, pastCutoff });
     } catch (e) {
       report.growth = { recs: [], reason: `growth step failed: ${e.message}` };
     }
   }
 
   if (apply) deps.saveState(state);
+}
+
+// The pure growth-loop steps, overridable through deps.growthSteps (tests).
+export const GROWTH_STEPS = { syncWithQueue, concludeDue, buildCandidates, filterRepeatAsks, buildGrowthItems };
+
+/**
+ * Unit D: measure yesterday's growth changes, then turn today's recommendations
+ * into queue items and ledger entries. Steps run in order, one at a time (one
+ * model process on this box). A failing step records its reason and the steps
+ * that do not depend on it still run. Only --apply writes: queue items, expired
+ * dismissals, reverts and the ledger itself.
+ */
+async function growthStep({ deps, apply, clock, pastCutoff }) {
+  const steps = { ...GROWTH_STEPS, ...(deps.growthSteps || {}) };
+  const now = clock();
+  const reasons = [];
+  const fail = (what, e) => reasons.push(`${what} failed: ${e?.message || e}`);
+  const growth = { recs: [], dropped: [], candidatesExcluded: 0, queued: [], downgraded: [], ledger: { events: [], rollup: null, concludedToday: [], appliedSinceLast: [] } };
+
+  // (1) Without a readable ledger nothing is measured or saved, and no item is
+  // queued (an item with no entry would never be measured).
+  let ledger = null;
+  try { ledger = await deps.loadLedger(); } catch (e) { reasons.push(`growth ledger unreadable: ${e?.message || e}`); }
+  let entries = ledger ? ledger.entries : [];
+
+  // (2) Follow queued entries to their queue items; dismiss the expired ones.
+  if (ledger) {
+    try {
+      const sync = steps.syncWithQueue(entries, (slug) => deps.readQueueItem(slug), now);
+      entries = sync.entries;
+      growth.ledger.events.push(...sync.events);
+      const applied = new Set(sync.events.filter((ev) => ev.kind === 'applied').map((ev) => ev.id));
+      growth.ledger.appliedSinceLast = entries.filter((e) => applied.has(e.id));
+      if (apply) {
+        for (const slug of sync.expireItems) {
+          const why = entries.find((e) => e.queueItem === slug)?.expired_reason || 'growth item expired';
+          try { await deps.dismissQueueItem(slug, why); } catch (e) { fail(`dismissing ${slug}`, e); }
+        }
+      }
+    } catch (e) { fail('queue sync step', e); }
+
+    // (3) Measure applied entries; conclude (and revert a regressed title) when due.
+    try {
+      const dryRevert = async () => {};
+      const res = await steps.concludeDue(entries, {
+        measure: (e, win) => deps.measureEntry(e, win),
+        controlDrift: (a, b) => deps.controlDrift(a, b),
+        revertSerp: apply ? (e) => deps.revertSerp(e) : dryRevert,
+      }, now);
+      entries = res.entries;
+      growth.ledger.events.push(...res.events);
+      const ended = new Set(res.events.filter((ev) => ev.kind === 'concluded' || ev.kind === 'reverted').map((ev) => ev.id));
+      growth.ledger.concludedToday = entries.filter((e) => ended.has(e.id));
+    } catch (e) { fail('measure step', e); }
+  }
+
+  // (4) Recommendations from a closed candidate list.
+  let recs = [];
+  let askHistory = ledger?.asks || {};
+  try {
+    const inputs = await deps.gatherGrowthInputs();
+    const facts = await deps.growthFacts(inputs);
+    let open = new Set();
+    try { open = openHandles(entries); } catch (e) { fail('open-handle check', e); }
+    const candidates = steps.buildCandidates(inputs, { ...facts, open });
+    growth.candidatesExcluded = candidates.excluded.length;
+    const g = await deps.generateGrowthRecs(inputs, candidates);
+    growth.dropped = g?.dropped || [];
+    if (g?.reason) reasons.push(g.reason);
+    const filtered = steps.filterRepeatAsks(g?.recs || [], askHistory, now);
+    recs = filtered.recs;
+    askHistory = filtered.history;
+  } catch (e) { fail('recommendation step', e); }
+
+  // (5) Page recs become gated queue items (written only with --apply).
+  const newEntries = [];
+  if (!ledger || pastCutoff()) {
+    const why = ledger ? DEFERRED : 'growth ledger unreadable, so the change could not be measured';
+    recs = recs.map((r) => (PAGE_ACTIONS.includes(r?.action) ? { ...r, status: 'needs-decision', downgraded_reason: why } : r));
+    growth.downgraded = recs.filter((r) => r.downgraded_reason).map((r) => ({ rec: r, reason: why }));
+  } else if (recs.length) {
+    try {
+      const itemDeps = deps.growthItemDeps();
+      const built = await steps.buildGrowthItems(recs, apply ? itemDeps : { ...itemDeps, writeFile: () => {} }, now);
+      recs = built.recs;
+      growth.downgraded = built.downgraded;
+      newEntries.push(...built.entries);
+      growth.queued = built.entries.map((e) => ({ id: e.id, handle: e.handle, action: e.action, queue_item: e.queueItem }));
+    } catch (e) { fail('queue step', e); }
+  }
+  growth.recs = recs;
+
+  // (6) Save the ledger.
+  const all = [...entries, ...newEntries];
+  try { growth.ledger.rollup = rollup(all); } catch (e) { fail('rollup', e); }
+  if (apply && ledger) {
+    try { await deps.saveLedger({ ...ledger, entries: all, asks: askHistory }); } catch (e) { fail('saving the growth ledger', e); }
+  }
+
+  if (!recs.length && !reasons.length) reasons.push('no recommendation passed the checks');
+  if (reasons.length) growth.reason = reasons.join('; ');
+  return growth;
 }
 
 async function heartbeatStep({ deps, apply, clock, pastCutoff, items, report, resolved, unresolved }) {

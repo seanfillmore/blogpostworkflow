@@ -32,6 +32,21 @@ test('candidateUrls unions sources in order, deduped by path', () => {
   assert.deepEqual(urls, ['/blogs/news/a', '/blogs/news/b', 'https://www.realskincare.com/blogs/news/c', '/blogs/news/d']);
 });
 
+test('candidateUrls reads the real report shapes: quick-wins slug rows, seo-impact paths, keyword-only gsc rows', () => {
+  const urls = candidateUrls({
+    seo_impact: { top_revenue: [{ path: '/collections/lotion', revenue: 120 }] },
+    quick_wins: { generated_at: '2026-11-23', top: [
+      { slug: 'best-soap-for-tattoos', title: 'Best Soap for Tattoos', position: 14, impressions: 43827 },
+      { slug: 'toothpaste-without-sls', title: 'SLS', position: 9, impressions: 1000 },
+    ] },
+    gsc_opportunity: { low_ctr: [{ keyword: 'sls free toothpaste', impressions: 900, ctr: 0.004 }] },
+  });
+  assert.deepEqual(urls, ['/collections/lotion', '/blogs/news/best-soap-for-tattoos', '/blogs/news/toothpaste-without-sls']);
+  const c = buildCandidates({ quick_wins: { top: [{ slug: 'best-soap-for-tattoos' }] } }, facts());
+  assert.equal(c.serp[0].handle, 'best-soap-for-tattoos');
+  assert.equal(c.serp[0].resourceType, 'article');
+});
+
 test('an eligible article lands in serp, buyBox and link sources, numbered from 1', () => {
   const r = buildCandidates(inputs(art('a'), art('b')), facts());
   for (const list of [r.serp, r.buyBox, r.link.sources]) assert.deepEqual(list.map((c) => c.n), [1, 2]);

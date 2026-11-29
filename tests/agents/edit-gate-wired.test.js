@@ -61,6 +61,7 @@ const ALLOWLIST = [
   { file: 'agents/editor/index.js', kind: 'repair', why: 'stale-year bump and --push-shopify sync of mechanical auto-fixes' },
   { file: 'agents/meta-ab-checker/index.js', kind: 'repair', why: 'auto-reverts a losing title/meta variant' },
   { file: 'agents/meta-ab-tracker/index.js', kind: 'repair', why: 'reverts a losing legacy variant to A' },
+  { file: 'agents/recap-reviewer/real-deps.js', kind: 'repair', why: 'growth ledger revertSerp restores the title/meta tags of a regressed growth change' },
   { file: 'agents/publish-drift/index.js', kind: 'repair', why: 're-publishes a page that silently reverted to draft' },
   { file: 'scripts/fix-redirect-links.mjs', kind: 'repair', why: 'repoints links off redirected URLs' },
   { file: 'scripts/align-anchor-text.mjs', kind: 'repair', why: 'link text matched to its destination; only anchor text changes' },

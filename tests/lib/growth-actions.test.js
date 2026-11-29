@@ -93,6 +93,9 @@ test('serp item carries originals from metafields and a matching ledger entry', 
   assert.equal(entry.baseline.clicks, 40);
   assert.equal(entry.original_title_tag, 'Old Title Tag');
   assert.equal(entry.original_description_tag, 'Old description tag.');
+  assert.equal(entry.resource_id, 555, 'the entry carries what a revert needs');
+  assert.equal(entry.resourceType, 'article');
+  assert.equal(entry.collection_kind, undefined);
   assert.equal(item.growth_rec_id, entry.id);
 });
 
@@ -100,9 +103,11 @@ test('serp on a collection carries collection_kind; absent tags record null', as
   const deps = makeDeps({
     resourceFor: async () => ({ resourceId: 9, collectionKind: 'smart', title: 'Lotions', bodyHtml: '', metafields: [] }),
   });
-  await buildGrowthItems([serpRec('lotions', 'collection')], deps, NOW);
+  const r = await buildGrowthItems([serpRec('lotions', 'collection')], deps, NOW);
   const item = readItem(deps, 'growth-serp-lotions-20261129');
   assert.equal(item.collection_kind, 'smart');
+  assert.equal(r.entries[0].collection_kind, 'smart');
+  assert.equal(r.entries[0].resource_id, 9);
   assert.equal(item.resource_type, 'collection');
   assert.equal(item.proposed_meta.original_title_tag, null);
   assert.equal(item.proposed_meta.original_description_tag, null);
