@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gatherGrowthInputs, generateGrowthRecs, growthRecProblems } from '../../lib/growth-recs.js';
+import { gatherGrowthInputs, generateGrowthRecs, growthRecProblems, askKey, filterRepeatAsks } from '../../lib/growth-recs.js';
 
 const inputs = { aov_trailing_90d: 50.39, quick_wins: { rows: [{ page: '/p', impressions: 4200, ctr: 0.5 }] }, missing: [] };
 const good = (move, ev = 'The page has 4,200 impressions at 0.5% CTR.') =>
-  ({ move, evidence: ev, dollars_low: 50, dollars_high: 150, status: 'needs-decision' });
+  ({ move, evidence: ev, dollars_low: 50, dollars_high: 150, action: 'ask' });
 const fake = (...replies) => {
   let i = 0; const calls = [];
   return { calls, messages: { create: async (p) => { calls.push(p); const r = replies[Math.min(i++, replies.length - 1)]; return { content: [{ type: 'text', text: typeof r === 'string' ? r : JSON.stringify(r) }], stop_reason: 'end_turn' }; } } };
@@ -158,4 +158,75 @@ test('first-pass problems stay in dropped, flagged fixed_on_retry when the retry
 test('commercial cvr reason says why', () => {
   const i = gatherGrowthInputs(mkroot());
   assert.match(i.missing.find((x) => x.source === 'commercial_cvr').reason, /needs GA4 network read/);
+});
+
+// ---- typed recommendations ----
+const cands = {
+  serp: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }, { n: 2, handle: 'b', path: '/blogs/news/b', url: 'u/b', resourceType: 'article' }],
+  buyBox: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }],
+  link: { sources: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }], targets: [{ n: 1, handle: 'lotion', path: '/products/lotion', url: 'u/l', resourceType: 'product' }] },
+};
+const typed = (over) => ({ ...good('Rewrite the title'), action: 'serp-copy', candidate: 1, ...over });
+const T = JSON.stringify(inputs);
+
+test('out-of-range candidate is a problem naming the number', () => {
+  const p = growthRecProblems(typed({ candidate: 9 }), T, inputs, cands);
+  assert.ok(p.some((x) => /candidate 9/.test(x)));
+  assert.deepEqual(growthRecProblems(typed(), T, inputs, cands), []);
+});
+
+test('same page used twice in one reply: second is the problem', () => {
+  const used = new Set();
+  assert.deepEqual(growthRecProblems(typed(), T, inputs, cands, used), []);
+  const p = growthRecProblems(typed({ action: 'buy-box' }), T, inputs, cands, used);
+  assert.ok(p.some((x) => /already used/.test(x)));
+});
+
+test('ask needs no candidate; unknown action fails; internal-link checks target and anchor', () => {
+  assert.deepEqual(growthRecProblems(good('Review the ad budget'), T, inputs, cands), []);
+  assert.ok(growthRecProblems({ ...good('x'), action: 'launch' }, T, inputs, cands).some((x) => /unknown action/.test(x)));
+  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
+  assert.deepEqual(growthRecProblems(link, T, inputs, cands), []);
+  assert.ok(growthRecProblems({ ...link, target: 5 }, T, inputs, cands).some((x) => /target 5/.test(x)));
+  assert.ok(growthRecProblems({ ...link, anchor: '' }, T, inputs, cands).length);
+  assert.ok(growthRecProblems({ ...link, anchor: 'one two three four five six seven' }, T, inputs, cands).some((x) => /anchor/.test(x)));
+});
+
+test('status is derived and pages are attached; model status ignored', async () => {
+  const r = await generateGrowthRecs({
+    inputs, candidates: cands,
+    client: fake([{ ...typed(), status: 'needs-decision' }, { ...good('Pause the campaign "Brand Search"'), status: 'agent-doing' }]),
+  });
+  assert.equal(r.recs[0].status, 'agent-doing');
+  assert.equal(r.recs[0].page.path, '/blogs/news/a');
+  assert.equal(r.recs[1].status, 'needs-decision');
+  assert.equal(r.recs[1].ask_key, 'brand search');
+});
+
+test('omitted candidates: empty lists in prompt, page actions rejected', async () => {
+  const c = fake([typed(), good('A'), good('B')]);
+  const r = await generateGrowthRecs({ inputs, client: c });
+  assert.match(c.calls[0].messages[0].content, /may not use/);
+  assert.equal(r.recs.length, 2);
+  assert.match(r.dropped[0].reason, /candidate 1/);
+});
+
+test('askKey prefers first path or quoted name, else 6 content words', () => {
+  assert.equal(askKey({ move: 'Fix the buy box on /Products/Lotion today' }), '/products/lotion');
+  assert.equal(askKey({ move: 'Pause "Brand Search" now' }), 'brand search');
+  assert.equal(askKey({ move: 'Decide whether to raise the price of the cream bundle this month' }), 'decide whether raise price cream bundle');
+});
+
+test('filterRepeatAsks hides a 3-day-old repeat and shows an 8-day-old one with since', () => {
+  const now = Date.parse('2026-11-29T00:00:00Z');
+  const ask = (m) => ({ action: 'ask', move: m });
+  const hist = {
+    'brand search': { first_shown: '2026-11-26T00:00:00Z', last_shown: '2026-11-26T00:00:00Z' },
+    'cream bundle': { first_shown: '2026-11-21T00:00:00Z', last_shown: '2026-11-28T00:00:00Z' },
+  };
+  const { recs, history } = filterRepeatAsks([ask('Pause "Brand Search"'), ask('Review "Cream Bundle"'), ask('Brand new "Idea"'), { action: 'serp-copy', move: 'x' }], hist, now);
+  assert.deepEqual(recs.map((r) => r.move), ['Review "Cream Bundle"', 'Brand new "Idea"', 'x']);
+  assert.equal(recs[0].since, '2026-11-21T00:00:00Z');
+  assert.ok(history.idea);
+  assert.equal(hist.idea, undefined);
 });
