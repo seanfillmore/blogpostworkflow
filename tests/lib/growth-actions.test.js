@@ -283,3 +283,26 @@ test('article serp copy is generated on the commercial surface (a condition name
   // The queue's own stored-copy gate agrees: this copy could never ship.
   assert.notEqual(seoCopyViolationsForItem({ proposed_meta: eczema }), null);
 });
+
+test('C1: a body item records the article and blog its live body was read from', async () => {
+  const deps = makeDeps();
+  await buildGrowthItems([buyRec('post')], deps, NOW);
+  const item = readItem(deps, 'growth-buy-box-post-20261129');
+  assert.equal(item.shopify_article_id, 11);
+  assert.equal(item.shopify_blog_id, 22);
+});
+
+test('C1: a live body with no article id is downgraded, nothing written', async () => {
+  const deps = makeDeps({ liveBody: async () => ({ html: BODY }) });
+  const r = await buildGrowthItems([buyRec('post')], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.match(r.downgraded[0].reason, /which Shopify article/);
+  assert.equal(deps.written.length, 0);
+});
+
+test('I5: a serp ledger entry records what the apply writes', async () => {
+  const deps = makeDeps();
+  const r = await buildGrowthItems([serpRec('post')], deps, NOW);
+  assert.equal(r.entries[0].written_title_tag, 'Best Natural Body Lotion for Dry Skin (2026)');
+  assert.equal(r.entries[0].written_description_tag, 'A clean coconut oil lotion that absorbs fast.');
+});
