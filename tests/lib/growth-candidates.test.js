@@ -130,3 +130,23 @@ test('minor a: a handle shared across resource types is kept once (first wins), 
   assert.equal(c.serp.length, 1);
   assert.deepEqual(c.excluded.filter((e) => e.reason === 'same handle as another candidate'), [{ handle: 'lotion', action: 'all', reason: 'same handle as another candidate' }]);
 });
+
+test('linkedPathsFromHtml canonicalises product and collection links only', async () => {
+  const { linkedPathsFromHtml } = await import('../../lib/growth-candidates.js');
+  const html = '<a href="https://www.realskincare.com/products/coconut-lotion?v=1">a</a> <a href=\'/collections/best/products/coconut-soap\'>b</a>'
+    + ' <a href="/collections/lotion/">c</a> <a href="/blogs/news/x">d</a> <a href="https://example.com/products/z">e</a>';
+  assert.deepEqual([...linkedPathsFromHtml(html)].sort(), ['/collections/lotion', '/products/coconut-lotion', '/products/coconut-soap']);
+  assert.equal(linkedPathsFromHtml('').size, 0);
+});
+
+test('link sources carry what they already link; unknown or throwing -> empty', () => {
+  const r = buildCandidates(inputs(art('a'), art('b'), art('c'), { path: '/collections/lotion' }), facts({
+    linkedTargets: (h) => {
+      if (h === 'a') return new Set(['/products/coconut-lotion']);
+      if (h === 'b') throw new Error('unreadable');
+      return undefined;
+    },
+  }));
+  assert.deepEqual(r.link.sources.map((s) => [s.handle, s.linked]), [['a', ['/products/coconut-lotion']], ['b', []], ['c', []]]);
+  assert.equal(r.link.targets[0].linked, undefined);
+});

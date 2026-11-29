@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig } from '../../lib/growth-actions.js';
+import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig, distinctnessIgnoringRankingWords } from '../../lib/growth-actions.js';
 import { seoCopyViolationsForItem } from '../../lib/queue-autoapply.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
@@ -472,4 +472,31 @@ test('no fallback anchor when the article already links to the target', async ()
   const r = await buildGrowthItems([linkRec('post', 'our SLS-free coconut oil lotion')], deps, NOW);
   assert.equal(r.items.length, 0);
   assert.match(r.downgraded[0].reason, /no safe prose occurrence/);
+});
+
+// ── distinctness judged without the required ranking words ───────────────────
+
+test('distinctness ignores the ranking words and brand: the 2026-11-29 zero-output case', () => {
+  const orig = 'Non-Toxic Body Lotion – Real Skin Care';
+  const keep = ['non-toxic', 'body', 'lotion'];
+  const good = distinctnessIgnoringRankingWords(orig, 'Non-Toxic Body Lotion for Dry, Sensitive Skin', 'Shop non-toxic lotion.', 'Coconut oil lotion for dry, sensitive skin.', keep);
+  assert.equal(good.ok, true, good.reasons.join('; '));
+  const bad = distinctnessIgnoringRankingWords(orig, 'Body Lotion, Non-Toxic', 'Shop non-toxic lotion.', 'Coconut oil lotion.', keep);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.reasons.some((r) => /at least 2 required/.test(r)), bad.reasons.join('; '));
+});
+
+test('with free words on both sides the paraphrase ceiling still applies', () => {
+  const d = distinctnessIgnoringRankingWords('Body Lotion for Dry Cracked Hands', 'Body Lotion for Cracked Dry Hands (Unscented)', '', '', ['body', 'lotion']);
+  assert.equal(d.ok, false);
+  assert.ok(d.reasons.some((r) => /paraphrase/.test(r)));
+});
+
+test('the generator accepts a ranking-word-keeping rewrite of a title made only of ranking words', async () => {
+  // 41 characters, so it renders within 60 and spends no length retry.
+  const good = { seo_title: 'Non-Toxic Body Lotion for Dry, Rough Skin', seo_description: 'Coconut oil and jojoba body lotion for dry, rough skin, made without synthetic fragrance.' };
+  const client = fakeClient(good);
+  const out = await makeSerpCopyGenerator({ client, ingredientConfig: LOTION_CFG })(page('non-toxic-body-lotion', 'collection'), serpRec('non-toxic-body-lotion', 'collection'), collCtx);
+  assert.equal(out.error, undefined, out.error);
+  assert.equal(client.calls.length, 1);
 });

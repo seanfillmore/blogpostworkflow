@@ -22,7 +22,7 @@ import { createFixCheckout, runFixSession } from '../../lib/fix-session.js';
 import { shipFix, deployServer } from '../../lib/fix-ship.js';
 import { gatherGrowthInputs, generateGrowthRecs } from '../../lib/growth-recs.js';
 import { loadLedger, saveLedger, measurePage, revertSerpOps, serpRevertConflicts, CHANGED_BY_ANOTHER_WRITER, MEASURE_DAYS } from '../../lib/growth-ledger.js';
-import { pageFromUrl } from '../../lib/growth-candidates.js';
+import { pageFromUrl, linkedPathsFromHtml } from '../../lib/growth-candidates.js';
 import { makeSerpCopyGenerator } from '../../lib/growth-actions.js';
 import { metafieldResourceFor, RESOURCE_PATH, growthEditVerdict } from '../../lib/queue-apply.js';
 import { loadClusterHold } from '../../lib/cluster-hold.js';
@@ -441,6 +441,14 @@ export async function realDeps() {
           return readFileSync(p, 'utf8').includes('rsc-featured-product');
         },
         hasLocalPost: (handle) => !!localArticlePost(handle)?.meta?.shopify_article_id,
+        // Product/collection paths the local mirror already links to; unknown -> empty.
+        linkedTargets: (handle) => {
+          try {
+            const slug = resolveArticleHandle(handle);
+            const p = slug ? getContentPath(slug) : null;
+            return p && existsSync(p) ? linkedPathsFromHtml(readFileSync(p, 'utf8')) : new Set();
+          } catch { return new Set(); }
+        },
         liveTargets,
       };
     },

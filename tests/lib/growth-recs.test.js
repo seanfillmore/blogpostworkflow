@@ -257,3 +257,20 @@ test('internal-link through generateGrowthRecs returns targetPage', async () => 
   assert.equal(r.recs[0].page.path, '/blogs/news/a');
   assert.equal(r.recs[0].targetPage.path, '/products/lotion');
 });
+
+test('internal-link to a target the source already links is a problem naming both paths', () => {
+  const linkedCands = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/products/lotion'] }] } };
+  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
+  const p = growthRecProblems(link, T, inputs, linkedCands);
+  assert.ok(p.some((x) => /already links to \/products\/lotion/.test(x) && /\/blogs\/news\/a/.test(x)), p.join('; '));
+  // A source that links elsewhere is fine.
+  const other = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/collections/soap'] }] } };
+  assert.deepEqual(growthRecProblems(link, T, inputs, other), []);
+});
+
+test('the prompt shows what each link source already links', async () => {
+  const linkedCands = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/collections/soap', '/products/lotion'] }] } };
+  const c = fake([good('A'), good('B')]);
+  await generateGrowthRecs({ inputs, candidates: linkedCands, client: c });
+  assert.match(c.calls[0].messages[0].content, /1\. \/blogs\/news\/a\n {3}already links: \/collections\/soap, \/products\/lotion/);
+});
