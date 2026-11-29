@@ -1481,6 +1481,46 @@ export function markReviewEmailed({ dir = REVIEWER_DIR, review, at = new Date().
   }
 }
 
+const GROWTH_ACTION_LABEL = { 'serp-copy': 'search title and description', 'buy-box': 'buy box' };
+const growthActionLabel = (en) => (en.action === 'internal-link'
+  ? `link to ${en.rec?.targetPage?.handle || 'another page'}`
+  : GROWTH_ACTION_LABEL[en.action] || en.action);
+const pct = (v) => (v == null ? 'n/a' : `${(v * 100).toFixed(2)}%`);
+const money = (v) => `$${Number(v || 0).toFixed(2)}`;
+const signed = (n, fmt) => `${n >= 0 ? '+' : '-'}${fmt(Math.abs(n))}`;
+
+/** "What we did and what it earned": the growth loop's applied changes and measured results. */
+function renderGrowthResults(growth, esc) {
+  const e = (v) => esc(v == null ? '' : String(v));
+  const list = (a) => (Array.isArray(a) ? a : []);
+  const led = growth?.ledger || {};
+  const roll = led.rollup || null;
+  const applied = list(led.appliedSinceLast);
+  const concluded = list(led.concludedToday);
+  const expired = list(led.events).filter((x) => x.kind === 'expired');
+  const measuring = roll?.measuring || 0;
+  if (!applied.length && !concluded.length && !expired.length && !measuring) return '';
+  const row = (t) => `<div class="entry"><span class="entry-subject">${t}</span></div>`;
+  const rows = [];
+  for (const en of applied) rows.push(row(`Applied: ${e(en.handle)} (${e(growthActionLabel(en))})`));
+  if (measuring) rows.push(row(`Measuring: ${e(measuring)} change${measuring === 1 ? '' : 's'}${led.firstVerdictAt ? `, first verdict ${e(led.firstVerdictAt)}` : ''}`));
+  for (const en of concluded) {
+    const b = en.baseline || {};
+    const v = en.verdict || {};
+    const c = v.current || {};
+    const label = en.status === 'reverted' ? 'title reverted' : String(v.label || '').replace(/_/g, ' ');
+    rows.push(row(`${e(en.handle)}: clicks ${e(b.clicks ?? 0)} to ${e(v.clicks ?? 0)}, CTR ${e(pct(b.ctr))} to ${e(pct(c.ctr))}, revenue ${e(money(b.revenue))} to ${e(money(v.revenue))} (directional), ${e(label)}`));
+  }
+  const idHandle = (id) => String(id).replace(/^gr-\d{4}-\d{2}-\d{2}-/, '').replace(/-(serp-copy|buy-box|internal-link)$/, '');
+  for (const ev of expired) rows.push(row(`Expired: ${e(idHandle(ev.id))} after 14 days (${e(ev.reason || 'not applied')})`));
+  if (roll) {
+    const by = roll.byLabel || {};
+    const unsure = (by.underpowered || 0) + (by.confounded || 0);
+    rows.push(row(`Since the first change: ${e(by.improved || 0)} improved, ${e(by.regressed || 0)} regressed, ${e(unsure)} not enough data, ${e(by.reverted || 0)} reverted. Net clicks ${e(signed(roll.netClicks || 0, String))}, net revenue ${e(signed(roll.netRevenue || 0, money))} (directional).`));
+  }
+  return `<div class="section"><div class="section-title">&#128200; What we did and what it earned</div>${rows.join('')}</div>`;
+}
+
 function renderReviewedRecap({ review, targetDate, styles, esc, dashboardUrl, entries, working, creatorReviewSection, lateBlock = '' }) {
   const e = (v) => esc(v == null ? '' : String(v));
   const h2 = (t) => `<h2 style="font-size:17px;margin:20px 0 8px 0;color:#111827;">${t}</h2>`;
@@ -1507,12 +1547,26 @@ function renderReviewedRecap({ review, targetDate, styles, esc, dashboardUrl, en
 
   // 2. How to grow
   const recs = list(review.growth?.recs);
+  const ledgerBlock = review.growth?.ledger || {};
+  const heldFor = (r) => {
+    const handle = r.page?.handle;
+    if (!handle) return null;
+    const ev = list(ledgerBlock.events).find((x) => x.kind === 'held' && String(x.id).endsWith(`-${handle}-${r.action}`));
+    return ev ? (ev.reason || 'held') : null;
+  };
+  const recStatus = (r) => {
+    if (r.downgraded_reason) return `Not queued: ${r.downgraded_reason}`;
+    if (r.queue_item) { const held = heldFor(r); return held ? `Held: ${held}` : 'Queued, applies today'; }
+    if (r.action === 'ask') return 'Needs you';
+    return r.status;
+  };
   const growBody = recs.length
-    ? recs.map((r) => `<div class="quick-win-row"><div class="qw-body"><div class="qw-title">${e(r.move)}</div>`
-      + `<div class="qw-meta">${e(r.evidence)}</div>`
-      + `<div class="qw-meta"><strong>$${e(r.dollars_low)}-$${e(r.dollars_high)} (directional)</strong> &middot; ${e(r.status)}</div></div></div>`).join('')
+    ? recs.map((r) => `<div class="quick-win-row"><div class="qw-body"><div class="qw-title">${r.since ? `Still open since ${e(r.since)}: ${e(r.move)}` : e(r.move)}</div>`
+      + (r.since ? '' : `<div class="qw-meta">${e(r.evidence)}</div>`)
+      + `<div class="qw-meta"><strong>$${e(r.dollars_low)}-$${e(r.dollars_high)} (directional)</strong> &middot; ${e(recStatus(r))}</div></div></div>`).join('')
     : muted(e(review.growth?.reason || 'No growth recommendations this run.'));
   const growSection = `<div class="section quick-wins"><div class="section-title">&#127793; Recommendations</div>${growBody}</div>`;
+  const earnedSection = renderGrowthResults(review.growth, esc);
 
   // 3. Still being worked on
   const working3 = [...list(review.unresolved), ...list(review.residual)];
@@ -1536,6 +1590,7 @@ function renderReviewedRecap({ review, targetDate, styles, esc, dashboardUrl, en
   ${[fixedSection, ...working].join('\n  ')}
   ${h2('How to grow')}
   ${growSection}
+  ${earnedSection}
   ${workingSection ? `${h2('Still being worked on')}\n  ${workingSection}` : ''}
   ${youSection ? `${h2('One thing only you can do')}\n  ${youSection}` : ''}
   <div class="footer">${entries.length} task${entries.length !== 1 ? 's' : ''} ran &middot; <a href="${esc(dashboardUrl)}" style="color:#6b7280;">Full activity on dashboard &rarr;</a></div>

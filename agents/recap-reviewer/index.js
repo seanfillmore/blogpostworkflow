@@ -39,7 +39,7 @@ import { MAX_RUN_MINUTES } from '../../scripts/check-scheduler-heartbeat.mjs';
 import { planDecision, executeDecision } from './decisions.js';
 import { runRemovals } from './removal.js';
 import { runFixUnit } from './fix.js';
-import { syncWithQueue, concludeDue, openHandles, rollup } from '../../lib/growth-ledger.js';
+import { syncWithQueue, concludeDue, openHandles, rollup, MEASURE_DAYS } from '../../lib/growth-ledger.js';
 import { buildCandidates } from '../../lib/growth-candidates.js';
 import { filterRepeatAsks, PAGE_ACTIONS } from '../../lib/growth-recs.js';
 import { buildGrowthItems } from '../../lib/growth-actions.js';
@@ -455,6 +455,10 @@ async function growthStep({ deps, apply, clock, pastCutoff }) {
   }
   growth.recs = recs;
   try { growth.ledger.rollup = rollup([...entries, ...newEntries]); } catch (e) { fail('rollup', e); }
+  // The earliest day a still-measuring change reaches its verdict (applied day + MEASURE_DAYS).
+  const dues = entries.filter((e) => e.status === 'applied' && e.applied_at)
+    .map((e) => new Date(new Date(e.applied_at).getTime() + MEASURE_DAYS * 86400000).toISOString().slice(0, 10)).sort();
+  growth.ledger.firstVerdictAt = dues[0] || null;
 
   if (!recs.length && !reasons.length) reasons.push('no recommendation passed the checks');
   if (reasons.length) growth.reason = reasons.join('; ');

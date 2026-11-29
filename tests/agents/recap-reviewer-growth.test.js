@@ -139,6 +139,7 @@ test('sync: a published item becomes applied and is reported; an expired item is
   assert.equal(saved.entries.find((e) => e.id === 'gr-a').status, 'applied');
   assert.equal(saved.entries.find((e) => e.id === 'gr-b').status, 'expired');
   assert.equal(r.growth.ledger.rollup.measuring, 1);
+  assert.equal(r.growth.ledger.firstVerdictAt, '2026-12-26');
 });
 
 test('a due serp entry that regressed is reverted only with --apply; a dry run never reverts', async () => {
