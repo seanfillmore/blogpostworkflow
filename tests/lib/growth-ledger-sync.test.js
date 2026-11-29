@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { syncWithQueue, concludeDue, revertSerpOps, EXPIRE_DAYS, RECHECK_LIMIT_DAYS } from '../../lib/growth-ledger.js';
+
+const now = new Date('2026-12-30T00:00:00Z');
+const entry = (o = {}) => ({ id: 'e1', action: 'buy-box', queueItem: 'q1.json', status: 'queued', created_at: '2026-12-25T00:00:00Z', baseline: { clicks: 100, ctr: 0.01, position: 8, window: { from: 'a', to: 'b' } }, ...o });
+
+test('constants', () => { assert.equal(EXPIRE_DAYS, 14); assert.equal(RECHECK_LIMIT_DAYS, 56); });
+
+test('published item becomes applied with applied_at', () => {
+  const r = syncWithQueue([entry()], () => ({ status: 'published', published_at: '2026-12-28T00:00:00Z' }), now);
+  assert.equal(r.entries[0].status, 'applied');
+  assert.equal(r.entries[0].applied_at, '2026-12-28T00:00:00Z');
+  assert.equal(r.events[0].kind, 'applied');
+});
+
+test('pending with skip reason is held; health_gate object too', () => {
+  let r = syncWithQueue([entry()], () => ({ status: 'pending', autoapply: { last_skip_reason: 'edit gate' } }), now);
+  assert.equal(r.entries[0].status, 'held');
+  assert.equal(r.entries[0].hold_reason, 'edit gate');
+  r = syncWithQueue([entry()], () => ({ status: 'pending', health_gate: { reason: 'claim' } }), now);
+  assert.equal(r.entries[0].hold_reason, 'claim');
+});
+
+test('pending past 14 days expires and lists the item file', () => {
+  const r = syncWithQueue([entry({ created_at: '2026-12-10T00:00:00Z' })], () => ({ status: 'pending', created_at: '2026-12-10T00:00:00Z', autoapply: { last_skip_reason: 'x' } }), now);
+  assert.equal(r.entries[0].status, 'expired');
+  assert.deepEqual(r.expireItems, ['q1.json']);
+});
+
+test('dismissed and missing items expire', () => {
+  let r = syncWithQueue([entry()], () => ({ status: 'dismissed', dismissed_reason: 'cluster held' }), now);
+  assert.equal(r.entries[0].status, 'expired');
+  assert.equal(r.events[0].reason, 'cluster held');
+  r = syncWithQueue([entry()], () => null, now);
+  assert.equal(r.events[0].reason, 'queue item missing');
+  assert.deepEqual(r.expireItems, []);
+});
+
+test('concluded entries are not touched by sync', () => {
+  const e = entry({ status: 'concluded' });
+  const r = syncWithQueue([e], () => null, now);
+  assert.equal(r.entries[0], e);
+});
+
+const applied = (o = {}) => entry({ status: 'applied', applied_at: '2026-12-01T00:00:00Z', ...o });
+
+test('concludeDue: not due sets progress', async () => {
+  const deps = { measure: async () => ({ clicks: 5 }) };
+  const r = await concludeDue([applied({ applied_at: '2026-12-20T00:00:00Z' })], deps, now);
+  assert.equal(r.entries[0].status, 'applied');
+  assert.equal(r.entries[0].progress.clicks, 5);
+});
+
+test('concludeDue: buy-box concludes with enhanceVerdict', async () => {
+  const deps = { measure: async () => ({ clicks: 200, ctr: 0.02, impressions: 9000, days: 28, revenue: 10 }) };
+  const e = applied({ baseline: { clicks: 100, ctr: 0.01, days: 28 } });
+  const r = await concludeDue([e], deps, now);
+  assert.equal(r.entries[0].status, 'concluded');
+  assert.equal(r.entries[0].verdict.label, 'improved');
+});
+
+const serp = (o = {}) => applied({ action: 'serp-copy', original_title_tag: 'Old', baseline: { clicks: 500, ctr: 0.03, position: 8, impressions: 20000, window: { from: 'a', to: 'b' } }, ...o });
+
+test('concludeDue: serp regression reverts once', async () => {
+  let reverts = 0;
+  const deps = { measure: async () => ({ clicks: 200, ctr: 0.01, position: 8, impressions: 20000, window: { from: 'c', to: 'd' } }), controlDrift: async () => 0, revertSerp: async () => { reverts += 1; } };
+  const r = await concludeDue([serp()], deps, now);
+  assert.equal(reverts, 1);
+  assert.equal(r.entries[0].status, 'reverted');
+});
+
+test('concludeDue: serp underpowered stays applied at day 30, concludes at day 57', async () => {
+  const deps = { measure: async () => ({ clicks: 1, ctr: 0.03, position: 8, impressions: 50 }), controlDrift: async () => null, revertSerp: async () => assert.fail('no revert') };
+  let r = await concludeDue([serp({ applied_at: '2026-11-30T00:00:00Z' })], deps, now);
+  assert.equal(r.entries[0].status, 'applied');
+  assert.ok(r.entries[0].last_checked_at);
+  r = await concludeDue([serp({ applied_at: '2026-11-03T00:00:00Z' })], deps, now);
+  assert.equal(r.entries[0].status, 'concluded');
+  assert.equal(r.entries[0].verdict.label, 'underpowered');
+});
+
+test('concludeDue: throwing measure leaves entry applied and records event', async () => {
+  const e = applied();
+  const r = await concludeDue([e], { measure: async () => { throw new Error('boom'); } }, now);
+  assert.equal(r.entries[0], e);
+  assert.equal(r.events[0].kind, 'measure-failed');
+});
+
+test('revertSerpOps restores original or deletes', () => {
+  const ops = revertSerpOps({ original_title_tag: 'Old', original_description_tag: null }, [{ id: 7, namespace: 'global', key: 'description_tag' }]);
+  assert.deepEqual(ops, [{ op: 'set', key: 'title_tag', value: 'Old' }, { op: 'delete', key: 'description_tag', id: 7 }]);
+});
