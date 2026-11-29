@@ -10,11 +10,10 @@ import { LLM_MODELS } from '../../config/llm-models.js';
 const NOW = new Date('2026-11-29T12:00:00Z');
 const ORIGIN = 'https://www.realskincare.com';
 
-const page = (handle, resourceType = 'article', n = 1) => ({
-  n, handle, resourceType,
-  path: resourceType === 'article' ? `/blogs/news/${handle}` : `/${resourceType === 'collection' ? 'collections' : 'products'}/${handle}`,
-  url: `${ORIGIN}${resourceType === 'article' ? `/blogs/news/${handle}` : `/collections/${handle}`}`,
-});
+const page = (handle, resourceType = 'article', n = 1) => {
+  const path = resourceType === 'article' ? `/blogs/news/${handle}` : `/${resourceType === 'collection' ? 'collections' : 'products'}/${handle}`;
+  return { n, handle, resourceType, path, url: `${ORIGIN}${path}` };
+};
 const serpRec = (handle, type) => ({ action: 'serp-copy', status: 'agent-doing', page: page(handle, type), move: 'Rewrite the title', evidence: 'The page has 4,200 impressions.', dollars_low: 10, dollars_high: 50 });
 const buyRec = (handle) => ({ action: 'buy-box', status: 'agent-doing', page: page(handle), move: 'Add a buy box', evidence: 'No buy path.', dollars_low: 10, dollars_high: 50 });
 const linkRec = (handle, anchor = 'body lotion') => ({
@@ -135,7 +134,7 @@ test('link with a present anchor writes the linked body and backup', async () =>
   const item = readItem(deps, 'growth-link-post-20261129');
   assert.equal(item.trigger, 'growth-link');
   const html = readFileSync(item.refreshed_html_path, 'utf8');
-  assert.match(html, /<a href="https:\/\/www\.realskincare\.com\/collections\/coconut-lotion" title="Coconut Lotion">body lotion<\/a>/);
+  assert.match(html, /<a href="https:\/\/www\.realskincare\.com\/products\/coconut-lotion" title="Coconut Lotion">body lotion<\/a>/);
   assert.equal(readFileSync(item.backup_html_path, 'utf8'), BODY);
 });
 
@@ -184,7 +183,10 @@ test('an item with the same slug (same-day rerun) is not overwritten', async () 
   writeFileSync(path, JSON.stringify({ slug: 'growth-serp-a-20261129', status: 'published', created_at: '2026-11-29T01:00:00Z' }));
   const r = await buildGrowthItems([serpRec('a')], deps, NOW);
   assert.equal(r.items.length, 0);
-  assert.equal(r.downgraded[0].reason, 'already queued');
+  assert.equal(r.downgraded.length, 0);
+  assert.equal(r.recs[0].status, 'agent-doing');
+  assert.equal(r.recs[0].queued_already, true);
+  assert.equal(r.recs[0].queue_item, 'growth-serp-a-20261129');
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).status, 'published');
 });
 
@@ -254,4 +256,25 @@ test('generator turns an unparseable reply into {error}', async () => {
   const client = { messages: { create: async () => ({ content: [{ type: 'text', text: 'nope' }], stop_reason: 'end_turn' }) } };
   const out = await makeSerpCopyGenerator({ client })(page('p'), serpRec('p'), ctx);
   assert.ok(out.error);
+});
+
+test('a same-day rerun with the cap already used reports queued, not over the cap', async () => {
+  const deps = makeDeps();
+  for (const h of ['a', 'b', 'c']) {
+    writeFileSync(join(deps.queueDir, `growth-serp-${h}-20261129.json`), JSON.stringify({ slug: `growth-serp-${h}-20261129`, trigger: 'growth-serp', status: 'pending', created_at: '2026-11-29T01:00:00Z' }));
+  }
+  const r = await buildGrowthItems(['a', 'b', 'c'].map((h) => serpRec(h)), deps, NOW);
+  assert.equal(r.downgraded.length, 0);
+  assert.ok(r.recs.every((x) => x.queued_already && x.status === 'agent-doing'));
+});
+
+test('article serp copy is generated on the commercial surface (a condition name is refused)', async () => {
+  const eczema = { seo_title: 'Best Body Lotion for Eczema (2026)', seo_description: 'A coconut oil lotion for eczema-prone skin.' };
+  const client = fakeClient(eczema, eczema);
+  const out = await makeSerpCopyGenerator({ client })(page('body-lotion-guide', 'article'), serpRec('body-lotion-guide'), ctx);
+  assert.equal(client.calls.length, 2);
+  assert.ok(out.error);
+  assert.match(out.error, /disease|condition|eczema/i);
+  // The queue's own stored-copy gate agrees: this copy could never ship.
+  assert.notEqual(seoCopyViolationsForItem({ proposed_meta: eczema }), null);
 });
