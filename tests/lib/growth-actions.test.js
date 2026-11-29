@@ -412,6 +412,10 @@ test('negated lists: a term inside a no/without/free-of list is not a claim', ()
   assert.deepEqual(ungroundedIngredients('Made without added fragrance or shea.', LOTION_CFG.text), []);
   assert.deepEqual(ungroundedIngredients('Free of parabens, made with aloe.', LOTION_CFG.text), ['aloe']);
   assert.deepEqual(ungroundedIngredients('No parabens. Rich in shea.', LOTION_CFG.text), ['shea']);
+  assert.deepEqual(ungroundedIngredients('Zero waste shea butter lotion', LOTION_CFG.text), ['shea butter']);
+  assert.deepEqual(ungroundedIngredients('Without synthetic fragrance, our shea butter lotion soothes', LOTION_CFG.text), ['shea butter']);
+  assert.deepEqual(ungroundedIngredients('No added aloe', LOTION_CFG.text), []);
+  assert.deepEqual(ungroundedIngredients('Without parabens, soothes with aloe', LOTION_CFG.text), ['aloe']);
 });
 
 test('new terms are covered (cocoa, mango butter, castor, chamomile, vanilla, lemon, witch hazel, green tea, salicylic)', () => {
@@ -424,6 +428,9 @@ test('ingredients ground on the page family when known, all families when not', 
   assert.equal(ingredientFamilyFor(page('non-toxic-body-lotion', 'collection'), 'Non-Toxic Body Lotion', cfg), 'lotion');
   assert.equal(ingredientFamilyFor(page('coconut-lotion', 'product'), 'Whatever', cfg), 'lotion');
   assert.equal(ingredientFamilyFor(page('gift-ideas', 'collection'), 'Gift Ideas', cfg), null);
+  assert.equal(ingredientFamilyFor(page('deodorant-lotion-set', 'collection'), 'Deodorant & Lotion Set', cfg), null);
+  assert.equal(ingredientFamilyFor(page('rose-floral-lotion', 'collection'), 'Rose Floral Lotion', cfg), 'lotion');
+  assert.equal(ingredientFamilyFor(page('foaming-hand-soap', 'collection'), 'Foaming Hand Soap', cfg), 'liquid_soap');
   // Beeswax is in the cream and lip balm, not the lotion: refused on a lotion page.
   const bees = { seo_title: 'Non-Toxic Body Lotion (Fragrance-Free)', seo_description: 'A beeswax body lotion for dry skin, made without synthetic fragrance or dyes at all.' };
   const c1 = fakeClient(bees, bees);
