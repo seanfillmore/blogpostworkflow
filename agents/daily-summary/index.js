@@ -1486,7 +1486,8 @@ const growthActionLabel = (en) => (en.action === 'internal-link'
   ? `link to ${en.rec?.targetPage?.handle || 'another page'}`
   : GROWTH_ACTION_LABEL[en.action] || en.action);
 const pct = (v) => (v == null ? 'n/a' : `${(v * 100).toFixed(2)}%`);
-const money = (v) => `$${Number(v || 0).toFixed(2)}`;
+const money = (v) => (v == null ? 'n/a' : `$${Number(v).toFixed(2)}`);
+const num = (v) => (v == null ? 'n/a' : v);
 const signed = (n, fmt) => `${n >= 0 ? '+' : '-'}${fmt(Math.abs(n))}`;
 
 /** "What we did and what it earned": the growth loop's applied changes and measured results. */
@@ -1498,21 +1499,26 @@ function renderGrowthResults(growth, esc) {
   const applied = list(led.appliedSinceLast);
   const concluded = list(led.concludedToday);
   const expired = list(led.events).filter((x) => x.kind === 'expired');
+  const held = list(led.held);
   const measuring = roll?.measuring || 0;
-  if (!applied.length && !concluded.length && !expired.length && !measuring) return '';
+  if (!applied.length && !concluded.length && !expired.length && !held.length && !measuring) return '';
   const row = (t) => `<div class="entry"><span class="entry-subject">${t}</span></div>`;
   const rows = [];
   for (const en of applied) rows.push(row(`Applied: ${e(en.handle)} (${e(growthActionLabel(en))})`));
   if (measuring) rows.push(row(`Measuring: ${e(measuring)} change${measuring === 1 ? '' : 's'}${led.firstVerdictAt ? `, first verdict ${e(led.firstVerdictAt)}` : ''}`));
+  for (const h of held) rows.push(row(`Waiting: ${e(h.handle)} (${e(growthActionLabel(h))}): ${e(h.status_reason || 'held')}`));
   for (const en of concluded) {
     const b = en.baseline || {};
     const v = en.verdict || {};
     const c = v.current || {};
     const label = en.status === 'reverted' ? 'title reverted' : String(v.label || '').replace(/_/g, ' ');
-    rows.push(row(`${e(en.handle)}: clicks ${e(b.clicks ?? 0)} to ${e(v.clicks ?? 0)}, CTR ${e(pct(b.ctr))} to ${e(pct(c.ctr))}, revenue ${e(money(b.revenue))} to ${e(money(v.revenue))} (directional), ${e(label)}`));
+    rows.push(row(`${e(en.handle)}: clicks ${e(num(b.clicks))} to ${e(num(v.clicks))}, CTR ${e(pct(b.ctr))} to ${e(pct(c.ctr))}, revenue ${e(money(b.revenue))} to ${e(money(v.revenue))} (directional), ${e(label)}`));
   }
   const idHandle = (id) => String(id).replace(/^gr-\d{4}-\d{2}-\d{2}-/, '').replace(/-(serp-copy|buy-box|internal-link)$/, '');
-  for (const ev of expired) rows.push(row(`Expired: ${e(idHandle(ev.id))} after 14 days (${e(ev.reason || 'not applied')})`));
+  for (const ev of expired) {
+    const why = String(ev.reason || 'not applied');
+    rows.push(row(`Expired: ${e(idHandle(ev.id))}${why.startsWith('not applied within') ? ' after 14 days' : ''} (${e(why)})`));
+  }
   if (roll) {
     const by = roll.byLabel || {};
     const unsure = (by.underpowered || 0) + (by.confounded || 0);
@@ -1547,18 +1553,11 @@ function renderReviewedRecap({ review, targetDate, styles, esc, dashboardUrl, en
 
   // 2. How to grow
   const recs = list(review.growth?.recs);
-  const ledgerBlock = review.growth?.ledger || {};
-  const heldFor = (r) => {
-    const handle = r.page?.handle;
-    if (!handle) return null;
-    const ev = list(ledgerBlock.events).find((x) => x.kind === 'held' && String(x.id).endsWith(`-${handle}-${r.action}`));
-    return ev ? (ev.reason || 'held') : null;
-  };
   const recStatus = (r) => {
     if (r.downgraded_reason) return `Not queued: ${r.downgraded_reason}`;
-    if (r.queue_item) { const held = heldFor(r); return held ? `Held: ${held}` : 'Queued, applies today'; }
+    if (r.queue_item) return 'Queued, applies today';
     if (r.action === 'ask') return 'Needs you';
-    return r.status;
+    return 'Not queued';
   };
   const growBody = recs.length
     ? recs.map((r) => `<div class="quick-win-row"><div class="qw-body"><div class="qw-title">${r.since ? `Still open since ${e(r.since)}: ${e(r.move)}` : e(r.move)}</div>`

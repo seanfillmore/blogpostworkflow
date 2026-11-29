@@ -206,3 +206,11 @@ test('crossing the cutoff before recommendations: no generation, no items, reaso
   assert.match(r.growth.reason, /deferred to tomorrow/);
   assert.ok(deps.names().includes('saveLedger'));
 });
+
+test('held entries are reported in ledger.held with their reason', async () => {
+  const deps = fakeDeps({ generateGrowthRecs: async () => ({ recs: [askRec()], dropped: [] }) });
+  writeFileSync(join(deps.queueDir, 'q-h.json'), JSON.stringify({ status: 'pending', created_at: '2026-11-28T11:00:00Z', autoapply: { last_skip_reason: 'health gate' } }));
+  deps.setLedger({ entries: [{ id: 'gr-h', handle: 'h', action: 'buy-box', status: 'queued', queueItem: 'q-h', created_at: '2026-11-28T11:00:00Z', baseline: {} }], asks: {} });
+  const r = await runReview(deps, { apply: true, now: MORNING });
+  assert.deepEqual(r.growth.ledger.held, [{ handle: 'h', action: 'buy-box', status_reason: 'health gate' }]);
+});

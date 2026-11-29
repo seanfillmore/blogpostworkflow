@@ -459,6 +459,7 @@ async function growthStep({ deps, apply, clock, pastCutoff }) {
   const dues = entries.filter((e) => e.status === 'applied' && e.applied_at)
     .map((e) => new Date(new Date(e.applied_at).getTime() + MEASURE_DAYS * 86400000).toISOString().slice(0, 10)).sort();
   growth.ledger.firstVerdictAt = dues[0] || null;
+  growth.ledger.held = entries.filter((e) => e.status === 'held').map((e) => ({ handle: e.handle, action: e.action, status_reason: e.hold_reason || 'held' }));
 
   if (!recs.length && !reasons.length) reasons.push('no recommendation passed the checks');
   if (reasons.length) growth.reason = reasons.join('; ');
