@@ -516,6 +516,9 @@ data/reports/recap-reviewer/
 data/backups/removed-posts/
 .claude/worktrees/fix-*
 
+# Growth loop ledger: server-written record of changes and their measured outcome (offsite server-state backup)
+data/reports/growth-ledger/
+
 # Amazon inbound shipments: server-written state (offsite backup: server-state set)
 data/amazon-inbound/
 

@@ -61,6 +61,7 @@ const ALLOWLIST = [
   { file: 'agents/editor/index.js', kind: 'repair', why: 'stale-year bump and --push-shopify sync of mechanical auto-fixes' },
   { file: 'agents/meta-ab-checker/index.js', kind: 'repair', why: 'auto-reverts a losing title/meta variant' },
   { file: 'agents/meta-ab-tracker/index.js', kind: 'repair', why: 'reverts a losing legacy variant to A' },
+  { file: 'agents/recap-reviewer/real-deps.js', kind: 'repair', why: 'growth ledger revertSerp restores the title/meta tags of a regressed growth change' },
   { file: 'agents/publish-drift/index.js', kind: 'repair', why: 're-publishes a page that silently reverted to draft' },
   { file: 'scripts/fix-redirect-links.mjs', kind: 'repair', why: 'repoints links off redirected URLs' },
   { file: 'scripts/align-anchor-text.mjs', kind: 'repair', why: 'link text matched to its destination; only anchor text changes' },
@@ -92,7 +93,13 @@ function callsGateWithKind(src, kind) {
   // seam for tests, with the real gate as the default.
   const direct = new RegExp(`mayEditLivePost\\)?\\([^;]*?'${kind}'`);
   const injected = new RegExp(`kind:\\s*'${kind}'[\\s\\S]{0,200}mayEdit:|mayEdit:[\\s\\S]{0,200}kind:\\s*'${kind}'`);
-  return direct.test(src) || (injected.test(src) && /mayEdit:\s*(apply \? )?mayEditLivePost/.test(src));
+  // A gate call parameterised as `{ kind = 'rewrite' }` (lib/queue-apply.js publishBlogRefresh)
+  // declares its default kind in the signature.
+  // The default must sit in the SAME function as the gate call that uses `kind`.
+  const defaulted = new RegExp(`function\\s+\\w+\\([^)]*\\{\\s*kind\\s*=\\s*'${kind}'\\s*\\}[^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}\\n`);
+  const dm = defaulted.exec(src);
+  const defaultedOk = !!dm && /mayEditLivePost\)?\([^;]*?\bkind\b/.test(dm[1]);
+  return direct.test(src) || defaultedOk || (injected.test(src) && /mayEdit:\s*(apply \? )?mayEditLivePost/.test(src));
 }
 
 test('every gated writer imports lib/post-edit-gate.js and asks it with its declared kind', () => {

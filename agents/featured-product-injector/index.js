@@ -25,6 +25,7 @@ import { shortProductName } from '../../lib/anchor-destination.js';
 import { checkSeoCopyFields } from '../../lib/seo-copy-health-gate.js';
 import { mayEditLivePost } from '../../lib/post-edit-gate.js';
 import { partitionByEditGate, renderEditGateLines, gateTargetHandle } from '../../lib/edit-gate-filter.js';
+import { isDirectRun } from '../../lib/is-direct-run.js';
 
 export { ROOT };
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -463,7 +464,7 @@ function extractArticleContent(html) {
     .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '');
 }
 
-function loadAvgScrollDepth() {
+export function loadAvgScrollDepth() {
   const dir = join(ROOT, 'data', 'snapshots', 'clarity');
   if (!existsSync(dir)) return 40;
   const files = readdirSync(dir)
@@ -492,8 +493,10 @@ function wordCount(text) {
  * @param {string|null} judgemeToken
  * @param {string|null} judgemeShopDomain
  * @param {{ target_keyword?: string, title?: string }} [postMeta] — from meta.json; used for relevance ranking
+ * @param {{ getProducts?: Function }} [opts] — product lookup; defaults to lib/shopify.js
+ *        (imported lazily, so a caller that injects its own never loads it)
  */
-async function injectIntoHtml(rawHtml, avgScrollDepth, judgemeToken, judgemeShopDomain, postMeta = {}) {
+export async function injectIntoHtml(rawHtml, avgScrollDepth, judgemeToken, judgemeShopDomain, postMeta = {}, opts = {}) {
   const html = extractArticleContent(rawHtml);
 
   // Idempotency check — must be first
@@ -503,7 +506,7 @@ async function injectIntoHtml(rawHtml, avgScrollDepth, judgemeToken, judgemeShop
 
   const keyword = postMeta.target_keyword || '';
   const postTitle = postMeta.title || '';
-  const { getProducts } = await import('../../lib/shopify.js');
+  const getProducts = opts.getProducts || (await import('../../lib/shopify.js')).getProducts;
 
   // Find all linked products (handle + link count), sorted by count descending
   const linked = linkedProductCounts(html);
@@ -850,7 +853,7 @@ async function main() {
   }).catch(() => {});
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isDirectRun(import.meta.url)) {
   main().catch(async err => {
     console.error('Error:', err.message);
     const { notify } = await import('../../lib/notify.js');

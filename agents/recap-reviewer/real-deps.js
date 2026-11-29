@@ -16,11 +16,17 @@ import { notify } from '../../lib/notify.js';
 import { loadState, saveState, REVIEWER_DIR } from '../../lib/recap-reviewer-state.js';
 import { readLockState } from '../../lib/post-lock.js';
 import { ctrProtectedHandles } from '../../lib/ctr-protected.js';
-import { getPostMeta, writePostMeta, POSTS_DIR } from '../../lib/posts.js';
+import { getPostMeta, writePostMeta, POSTS_DIR, resolveArticleHandle, getContentPath } from '../../lib/posts.js';
 import { isLiveOrScheduled } from '../../lib/post-publish-state.js';
 import { createFixCheckout, runFixSession } from '../../lib/fix-session.js';
 import { shipFix, deployServer } from '../../lib/fix-ship.js';
 import { gatherGrowthInputs, generateGrowthRecs } from '../../lib/growth-recs.js';
+import { loadLedger, saveLedger, measurePage, revertSerpOps, serpRevertConflicts, CHANGED_BY_ANOTHER_WRITER, MEASURE_DAYS } from '../../lib/growth-ledger.js';
+import { pageFromUrl } from '../../lib/growth-candidates.js';
+import { makeSerpCopyGenerator } from '../../lib/growth-actions.js';
+import { metafieldResourceFor, RESOURCE_PATH, growthEditVerdict } from '../../lib/queue-apply.js';
+import { loadClusterHold } from '../../lib/cluster-hold.js';
+import { clusterForText } from '../../lib/cluster-revenue.js';
 import { MAX_GATE_ATTEMPTS } from '../../lib/queue-autoapply.js';
 import { readCalendar, backupCalendar, archiveItems, writeCalendarItems } from '../../lib/calendar-item-archive.js';
 import { daysBetween } from '../../lib/digest-window.js';
@@ -89,6 +95,45 @@ export function archiveRefusal(meta) {
 }
 
 const FIX_BASE = '/srv/recap-fix';
+const DAY_MS = 86_400_000;
+const ymd = (d) => d.toISOString().slice(0, 10);
+
+/** The local post that declares this article handle, or null. */
+function localArticlePost(handle) {
+  const slug = resolveArticleHandle(handle);
+  const meta = slug ? getPostMeta(slug) : null;
+  return slug && meta ? { slug, meta } : null;
+}
+
+/**
+ * Revert a regressed growth search change through an injected Shopify client.
+ * Restores (or deletes) only while every tag the entry wrote still holds the
+ * value it wrote; if another writer has changed one since, nothing is written
+ * and `{conflict}` is returned (the ledger concludes the entry `confounded`).
+ * edit-gate kind: repair (auto-reverting a regressed growth title/meta change).
+ */
+export async function performSerpRevert(entry, s) {
+  if (!entry?.resource_id) throw new Error('ledger entry has no resource_id');
+  const resource = metafieldResourceFor({ resource_type: entry.resourceType, collection_kind: entry.collection_kind });
+  const current = await s.getMetafields(resource, entry.resource_id);
+  const changed = serpRevertConflicts(entry, current);
+  if (changed.length) return { conflict: CHANGED_BY_ANOTHER_WRITER, keys: changed };
+  for (const op of revertSerpOps(entry, current)) {
+    if (op.op === 'set') await s.upsertMetafield(resource, entry.resource_id, 'global', op.key, op.value);
+    else await s.deleteMetafield(op.id);
+  }
+  return { reverted: true };
+}
+
+/** Stamp a growth queue item reverted (the ledger undid it), in queueDir. */
+export function markQueueItemRevertedIn(queueDir, slug, reason, now = new Date()) {
+  const p = join(queueDir, `${slug}.json`);
+  const item = JSON.parse(readFileSync(p, 'utf8'));
+  const at = now.toISOString();
+  Object.assign(item, { status: 'reverted', reverted_at: at, reverted_by: 'recap-reviewer', reverted_reason: reason, updated_at: at });
+  writeAtomic(p, item);
+  return item;
+}
 
 export async function realDeps() {
   const exec = makeExec({ root: ROOT });
@@ -321,7 +366,119 @@ export async function realDeps() {
 
     // ── growth
     gatherGrowthInputs: async () => gatherGrowthInputs(ROOT),
-    generateGrowthRecs: (inputs) => generateGrowthRecs({ inputs }),
+    generateGrowthRecs: (inputs, candidates) => generateGrowthRecs({ inputs, candidates }),
+    loadLedger: () => loadLedger(ROOT),
+    saveLedger: (ledger) => saveLedger(ROOT, ledger),
+    readQueueItem: (slug) => readJson(join(QUEUE_DIR, `${slug}.json`)),
+    measureEntry: async (entry, win) => measurePage({
+      root: ROOT, url: entry.url, path: pageFromUrl(entry.url)?.path, fromDate: win.from, toDate: win.to,
+    }),
+    // What the untouched blog did over the same windows: current CTR minus baseline CTR.
+    async controlDrift(baseWin, curWin) {
+      if (!baseWin?.from || !baseWin?.to || !curWin?.from || !curWin?.to) return null;
+      try {
+        const gsc = await import('../../lib/gsc.js');
+        const base = await gsc.getBlogPerformanceForRange(baseWin.from, baseWin.to);
+        const cur = await gsc.getBlogPerformanceForRange(curWin.from, curWin.to);
+        // A window with no impressions has no CTR to compare, not a CTR of 0.
+        if (!base?.impressions || !cur?.impressions) return null;
+        return Number.isFinite(base.ctr) && Number.isFinite(cur.ctr) ? cur.ctr - base.ctr : null;
+      } catch { return null; }
+    },
+    // Restore the prior title_tag / description_tag, or delete one we created,
+    // unless another writer has changed what the growth item wrote.
+    revertSerp: async (entry) => performSerpRevert(entry, await shopify()),
+    // Called by the growth step only with --apply.
+    markQueueItemReverted: async (slug, reason) => markQueueItemRevertedIn(QUEUE_DIR, slug, reason),
+    async growthFacts() {
+      const hold = loadClusterHold({ root: ROOT });
+      let liveTargets = new Set();
+      try {
+        const s = await shopify();
+        const now = Date.now();
+        const live = (p) => p && Date.parse(p) <= now;
+        for (const c of [...await s.getCustomCollections({ limit: 250 }), ...await s.getSmartCollections({ limit: 250 })]) {
+          if (live(c.published_at)) liveTargets.add(`/collections/${c.handle}`);
+        }
+        for (const p of await s.getProducts({ limit: 250 })) {
+          if (p.status === 'active' && live(p.published_at)) liveTargets.add(`/products/${p.handle}`);
+        }
+      } catch { liveTargets = new Set(); /* no link targets this run */ }
+      return {
+        // Collections/products/pages are also held by their own change-event history.
+        mayEdit: (target, kind) => growthEditVerdict(target, kind),
+        ctrProtected: ctrProtectedHandles(ROOT),
+        heldClusters: hold.heldSet || new Set(),
+        clusterOf: (text) => clusterForText(text),
+        hasBuyBox: (handle) => {
+          const post = localArticlePost(handle);
+          const p = post ? getContentPath(post.slug) : null;
+          if (!p || !existsSync(p)) return null;
+          return readFileSync(p, 'utf8').includes('rsc-featured-product');
+        },
+        hasLocalPost: (handle) => !!localArticlePost(handle)?.meta?.shopify_article_id,
+        liveTargets,
+      };
+    },
+    growthItemDeps() {
+      // The LIVE Shopify article, never the local mirror (which may be stale).
+      const liveArticle = async (handle) => {
+        const post = localArticlePost(handle);
+        const articleId = post?.meta?.shopify_article_id;
+        const blogId = post?.meta?.shopify_blog_id;
+        if (!articleId || !blogId) return null;
+        const article = await (await shopify()).getArticle(blogId, articleId);
+        return article ? { article, articleId, blogId } : null;
+      };
+      // Exact-handle lookup; the REST `handle` filter is honoured by all four list endpoints.
+      const byHandle = async (list, handle) => (await list({ handle, limit: 250 }) || []).find((r) => r.handle === handle) || null;
+      return {
+        queueDir: QUEUE_DIR,
+        refreshDir: QUEUE_DIR,
+        writeFile: (path, text) => {
+          mkdirSync(dirname(path), { recursive: true });
+          const tmp = `${path}.${process.pid}.tmp`;
+          writeFileSync(tmp, text);
+          renameSync(tmp, path);
+        },
+        async liveBody(handle) {
+          const a = await liveArticle(handle);
+          return a ? { html: a.article.body_html || '', articleId: a.articleId, blogId: a.blogId } : null;
+        },
+        async resourceFor(page) {
+          const s = await shopify();
+          let r = null;
+          let collectionKind;
+          if (page.resourceType === 'article') r = (await liveArticle(page.handle))?.article || null;
+          else if (page.resourceType === 'collection') {
+            r = await byHandle(s.getCustomCollections, page.handle);
+            if (r) collectionKind = 'custom';
+            else { r = await byHandle(s.getSmartCollections, page.handle); if (r) collectionKind = 'smart'; }
+          } else if (page.resourceType === 'product') r = await byHandle(s.getProducts, page.handle);
+          else if (page.resourceType === 'page') r = await byHandle(s.getPages, page.handle);
+          if (!r) return null;
+          const resource = page.resourceType === 'collection'
+            ? metafieldResourceFor({ resource_type: 'collection', collection_kind: collectionKind })
+            : RESOURCE_PATH[page.resourceType];
+          return {
+            resourceId: r.id, collectionKind, title: r.title || '', bodyHtml: r.body_html || '',
+            metafields: await s.getMetafields(resource, r.id),
+          };
+        },
+        generateSerpCopy: makeSerpCopyGenerator({ client: (client = client || new Anthropic()) }),
+        async injectBuyBox(html, postMeta) {
+          const { injectIntoHtml, loadAvgScrollDepth } = await import('../featured-product-injector/index.js');
+          return injectIntoHtml(html, loadAvgScrollDepth(), env.JUDGEME_API_TOKEN || null, env.SHOPIFY_STORE || null, postMeta);
+        },
+        postMetaFor: (handle) => localArticlePost(handle)?.meta || null,
+        // Baseline: the MEASURE_DAYS ending yesterday, the same length as the verdict window.
+        measure: async (page) => {
+          const to = new Date(Date.now() - DAY_MS);
+          const from = new Date(to.getTime() - (MEASURE_DAYS - 1) * DAY_MS);
+          return measurePage({ root: ROOT, url: page.url, path: page.path, fromDate: ymd(from), toDate: ymd(to) });
+        },
+      };
+    },
 
     // ── output
     async writeReport(report) {

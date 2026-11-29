@@ -98,3 +98,88 @@ test('a revert with nothing captured fails loudly instead of reporting success',
     /Backup HTML missing/,
   );
 });
+
+test('growth-serp revert plan targets the right resource and falls back to original tags', async () => {
+  const { revertPlanFor } = await import('../../lib/queue-revert.js');
+  const item = {
+    trigger: 'growth-serp', slug: 'x', resource_type: 'collection', collection_kind: 'smart', resource_id: 9,
+    proposed_meta: { original_title_tag: 'Old T', original_description_tag: 'Old D' },
+  };
+  const plan = revertPlanFor(item);
+  assert.equal(plan.resource, 'smart_collections');
+  assert.deepEqual(plan.previous, { title_tag: 'Old T', description_tag: 'Old D' });
+  assert.deepEqual(revertPlanFor(item, { previous: { title_tag: 'P', description_tag: null } }).previous, { title_tag: 'P', description_tag: null });
+  assert.equal(revertPlanFor({ ...item, resource_type: 'article' }).resource, 'articles');
+});
+
+test('growth-buy-box and growth-link revert from backup_html_path like a blog refresh', async () => {
+  const { revertPlanFor } = await import('../../lib/queue-revert.js');
+  for (const trigger of ['growth-buy-box', 'growth-link']) {
+    const plan = revertPlanFor({ trigger, slug: 'a', backup_html_path: '/tmp/a.backup.html' });
+    assert.equal(plan.kind, 'blog-html');
+    assert.equal(plan.backup_html_path, '/tmp/a.backup.html');
+  }
+});
+
+function revertDeps(existing) {
+  const log = { upserts: [], deletes: [] };
+  return {
+    log,
+    getMetafields: async () => existing,
+    upsertMetafield: async (...a) => { log.upserts.push(a.slice(0, 5)); },
+    deleteMetafield: async (id) => { log.deletes.push(id); },
+  };
+}
+const growthPlan = (previous) => ({ revert_plan: { kind: 'metafield', resource: 'articles', resource_id: 7, written: ['title_tag', 'description_tag'], previous } });
+
+test('revert deletes both tags the apply created when neither existed', async () => {
+  const deps = revertDeps([{ id: 1, namespace: 'global', key: 'title_tag' }, { id: 2, namespace: 'global', key: 'description_tag' }]);
+  const r = await revertQueueItem(growthPlan({ title_tag: null, description_tag: null, absent: ['title_tag', 'description_tag'] }), deps);
+  assert.equal(r.reverted, true);
+  assert.deepEqual(deps.log.deletes, [1, 2]);
+  assert.equal(deps.log.upserts.length, 0);
+});
+
+test('revert restores a tag that existed and deletes one that did not', async () => {
+  const deps = revertDeps([{ id: 1, namespace: 'global', key: 'title_tag' }, { id: 2, namespace: 'global', key: 'description_tag' }]);
+  await revertQueueItem(growthPlan({ title_tag: 'Old', description_tag: null, absent: ['description_tag'] }), deps);
+  assert.deepEqual(deps.log.upserts, [['articles', 7, 'global', 'title_tag', 'Old']]);
+  assert.deepEqual(deps.log.deletes, [2]);
+});
+
+test('revert never reports success while a growth-written tag is unknown', async () => {
+  const deps = revertDeps([]);
+  await assert.rejects(() => revertQueueItem(growthPlan({ title_tag: 'Old', description_tag: null }), deps), /unknown/);
+  assert.equal(deps.log.upserts.length, 0);
+});
+
+test('C1: a growth body revert writes the article the item was built from, even behind a shadow directory', async () => {
+  const { getPostDir, getMetaPath, getContentPath } = await import('../../lib/posts.js');
+  const handle = `zz-revert-growth-${process.pid}-${Date.now()}`;
+  const dir = tmp();
+  try {
+    mkdirSync(getPostDir(handle), { recursive: true });
+    writeFileSync(getMetaPath(handle), JSON.stringify({ slug: handle, shopify_handle: `${handle}-2`, shopify_article_id: 999 }));
+    writeFileSync(getContentPath(handle), '<p>other</p>');
+    const backup = join(dir, 'x.backup.html');
+    writeFileSync(backup, '<p>live before</p>');
+    const item = { trigger: 'growth-link', slug: `growth-link-${handle}-20261129`, target_handle: handle, backup_html_path: backup, shopify_article_id: 77, shopify_blog_id: 3 };
+    const plan = revertPlanFor(item);
+    assert.deepEqual([plan.shopify_article_id, plan.shopify_blog_id], [77, 3]);
+    const updates = [];
+    const r = await revertQueueItem({ ...item, revert_plan: plan }, { getBlogs: async () => [{ id: 1 }], updateArticle: async (...a) => updates.push(a) });
+    assert.deepEqual(updates, [[3, 77, { body_html: '<p>live before</p>' }]]);
+    assert.equal(readFileSync(getContentPath(handle), 'utf8'), '<p>other</p>', 'the shadow mirror is never overwritten');
+    assert.match(r.detail, /article 77/);
+  } finally {
+    rmSync(getPostDir(handle), { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('minor d: an item the growth ledger already reverted cannot be reverted again', async () => {
+  const item = { trigger: 'growth-serp', status: 'reverted', reverted_by: 'recap-reviewer', reverted_at: '2026-11-29T11:05:00Z', revert_plan: { kind: 'metafield', resource: 'articles', resource_id: 7, previous: { title_tag: 'Old' } } };
+  const deps = revertDeps([]);
+  await assert.rejects(() => revertQueueItem(item, deps), /Already reverted by recap-reviewer/);
+  assert.equal(deps.log.upserts.length, 0);
+});

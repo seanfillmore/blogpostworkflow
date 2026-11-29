@@ -74,6 +74,11 @@ function fakeDeps(over = {}) {
     postArticleRef: async () => null,
     listFixCheckouts: async () => [],
     // growth
+    loadLedger: () => ({ entries: [], asks: {} }),
+    saveLedger: log('saveLedger'),
+    readQueueItem: () => null,
+    growthFacts: async () => ({}),
+    growthItemDeps: () => ({}),
     gatherGrowthInputs: async () => ({ missing: [] }),
     generateGrowthRecs: log('generateGrowthRecs', { recs: [{ move: 'm' }], dropped: [] }),
     // output
@@ -876,4 +881,13 @@ test('residual 3: a warning that classifies as code never claims the fix session
   assert.equal(r.fixSession, null);
   assert.equal(execsOf(deps, RANK).length, 1, 'the rerunnable warning is re-run');
   assert.ok(r.unresolved.some((o) => o.subject === 'Editor failed' && /waits for next scheduled run/.test(o.result)));
+});
+
+test('growth loop files are protected guard files', async () => {
+  const { GUARD_FILES, checkFixDiff } = await import('../../lib/fix-diff-rules.js');
+  for (const f of ['lib/growth-ledger.js', 'lib/growth-candidates.js', 'lib/growth-actions.js']) {
+    assert.ok(GUARD_FILES.includes(f), f);
+    const r = checkFixDiff({ numstat: `1\t1\t${f}\n`, patch: '' });
+    assert.ok(JSON.stringify(r).includes('protected guard file'), f);
+  }
 });

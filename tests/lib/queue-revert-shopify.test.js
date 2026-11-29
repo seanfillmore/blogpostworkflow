@@ -46,3 +46,23 @@ test('reverting a blog refresh rewrites the LIVE article, not only the local fil
   assert.equal(res.reverted, true);
   assert.match(res.detail, /563289653418/);
 });
+
+test('a growth-buy-box revert plan uses the article handle, not the namespaced slug', async () => {
+  const { revertPlanFor } = await import('../../lib/queue-revert.js');
+  const ROOT2 = process.env.SEO_CLAUDE_ROOT;
+  mkdirSync(join(ROOT2, 'data', 'posts', 'coconut-lotion'), { recursive: true });
+  writeFileSync(join(ROOT2, 'data', 'posts', 'coconut-lotion', 'meta.json'),
+    JSON.stringify({ slug: 'coconut-lotion', shopify_article_id: 563289653418 }));
+  writeFileSync(join(ROOT2, 'data', 'posts', 'coconut-lotion', 'content.html'), '<p>bad</p>');
+  writeFileSync(join(ROOT2, 'backup2.html'), '<p>good</p>');
+  const item = { trigger: 'growth-buy-box', slug: 'growth-buy-box-coconut-lotion', target_handle: 'coconut-lotion', backup_html_path: join(ROOT2, 'backup2.html') };
+  const plan = revertPlanFor(item);
+  assert.equal(plan.slug, 'coconut-lotion');
+  const puts = [];
+  const res = await revertQueueItem({ revert_plan: plan }, {
+    getBlogs: async () => [{ id: 1 }],
+    updateArticle: async (b, a, f) => { puts.push(f); },
+  });
+  assert.equal(res.reverted, true);
+  assert.equal(puts[0].body_html, '<p>good</p>');
+});

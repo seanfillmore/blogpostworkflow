@@ -825,7 +825,7 @@ test('with a review, the email has only the four reviewed sections', () => {
   }
   for (const want of ["What's working", 'How to grow', 'Still being worked on', 'One thing only you can do',
     'Creator outreach failed', 'Low demand post', 'SEO opportunity: x', 'since 2026-11-10', 'Amazon LWA token expired',
-    'Add buy links to lotion posts', '$70-$300 (directional)', 'needs-decision', 'Sold by category']) {
+    'Add buy links to lotion posts', '$70-$300 (directional)', 'Not queued', 'Sold by category']) {
     assert.ok(html.includes(want), `${want} renders`);
   }
 });
@@ -1065,4 +1065,69 @@ test('residual 4: a health item resolved in the morning and present at 13:00 ren
   const { reviewedCounts } = await import('../../agents/daily-summary/index.js');
   assert.equal(reviewedCounts(review, rec).fixed, 0);
   assert.equal(reviewedCounts(review, rec).working, 1);
+});
+
+// --- growth loop: queued status lines and the "what it earned" section ---
+const growthFixture = () => ({
+  recs: [
+    { action: 'serp-copy', page: { handle: 'p-a' }, move: 'Retitle A', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'agent', queue_item: 'q1' },
+    { action: 'buy-box', page: { handle: 'p-b' }, move: 'Box B', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'agent', queue_item: 'q2', queued_already: true },
+    { action: 'internal-link', page: { handle: 'p-c' }, move: 'Link C', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'needs-decision', downgraded_reason: 'over the daily cap of 3 growth items' },
+    { action: 'ask', move: 'Ask <D>', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'needs-decision' },
+    { action: 'ask', move: 'Ask E', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'needs-decision', since: '2026-11-20' },
+  ],
+  ledger: {
+    events: [
+      { id: 'gr-2026-11-20-gone-serp-copy', kind: 'expired', reason: 'dismissed by hand' },
+      { id: 'gr-2026-11-10-old-page-serp-copy', kind: 'expired', reason: 'not applied within 14 days' },
+    ],
+    appliedSinceLast: [{ id: 'x', handle: 'p-a', action: 'serp-copy' }, { id: 'y', handle: 'p-i', action: 'internal-link', rec: { targetPage: { handle: 'tgt' } } }, { id: 'z', handle: 'p-z', action: 'buy-box' }],
+    concludedToday: [
+      { handle: 'p-v', status: 'concluded', baseline: { clicks: 100, ctr: 0.01, revenue: 10 }, verdict: { label: 'improved', clicks: 150, revenue: 25.5, current: { ctr: 0.0215 } } },
+      { handle: 'p-r', status: 'reverted', baseline: { clicks: 100, ctr: 0.02, revenue: 10 }, verdict: { label: 'regressed', clicks: 60, revenue: 4, current: { ctr: 0.01 } } },
+    ],
+    rollup: { applied: 5, measuring: 2, byLabel: { improved: 1, regressed: 1, no_change: 0, underpowered: 1, confounded: 1, reverted: 1 }, netClicks: 50, netRevenue: -5.5 },
+    firstVerdictAt: '2026-12-20',
+    held: [{ handle: 'p-h', action: 'buy-box', status_reason: 'health gate' }],
+  },
+});
+
+test('growth recs show queued, held, not-queued, needs-you and repeat-ask lines', () => {
+  const html = reviewedHtml(makeReview({ growth: growthFixture() }));
+  for (const want of ['Queued, applies today', 'Not queued: over the daily cap of 3 growth items', 'Needs you', 'Still open since 2026-11-20: Ask E', 'Ask &lt;D&gt;']) {
+    assert.ok(html.includes(want), `${want} renders`);
+  }
+});
+
+test('the earned section renders applied, measuring, verdicts, expired and the running total', () => {
+  const html = reviewedHtml(makeReview({ growth: growthFixture() }));
+  for (const want of [
+    '&#128200; What we did and what it earned',
+    'Applied: p-a (search title and description)', 'Applied: p-i (link to tgt)', 'Applied: p-z (buy box)',
+    'Measuring: 2 changes, first verdict 2026-12-20',
+    'p-v: clicks 100 to 150, CTR 1.00% to 2.15%, revenue $10.00 to $25.50 (directional), improved',
+    'p-r: clicks 100 to 60, CTR 2.00% to 1.00%, revenue $10.00 to $4.00 (directional), title reverted',
+    'Expired: old-page after 14 days (not applied within 14 days)',
+    'Expired: gone (dismissed by hand)',
+    'Waiting: p-h (buy box): health gate',
+    'Since the first change: 1 improved, 1 regressed, 2 not enough data, 1 reverted. Net clicks +50, net revenue -$5.50 (directional).',
+  ]) assert.ok(html.includes(want), `${want} renders`);
+  const section = html.slice(html.indexOf('What we did and what it earned'));
+  assert.ok(!section.includes('—'), 'no em dash');
+});
+
+test('the earned section is absent with an empty ledger block, and in the fallback recap', () => {
+  assert.ok(!reviewedHtml(makeReview({ growth: { recs: [], ledger: { events: [], appliedSinceLast: [], concludedToday: [], rollup: { measuring: 0, byLabel: {} } } } })).includes('What we did and what it earned'));
+  const args = [TODAY, [failRow()], [], [], null, null, null, null, 'https://dash', [], CLUSTER_DIGEST, null, { dataRoot: emptyRoot }];
+  const fb = buildDigestHtml(...args, null);
+  assert.ok(!fb.includes('What we did and what it earned'));
+  assert.ok(!fb.includes('Queued, applies today'));
+});
+
+test('a page rec neither queued nor downgraded renders "Not queued", and missing verdict values render n/a', () => {
+  const html = reviewedHtml(makeReview({ growth: { recs: [{ action: 'buy-box', page: { handle: 'q' }, move: 'M', evidence: 'ev', dollars_low: 1, dollars_high: 2, status: 'agent' }],
+    ledger: { events: [], appliedSinceLast: [], held: [], concludedToday: [{ handle: 'p-n', status: 'concluded', baseline: {}, verdict: { label: 'underpowered' } }], rollup: { measuring: 0, byLabel: {} } } } }));
+  assert.ok(html.includes('Not queued<'));
+  assert.ok(!html.includes('&middot; agent'));
+  assert.ok(html.includes('p-n: clicks n/a to n/a, CTR n/a to n/a, revenue n/a to n/a (directional), underpowered'));
 });

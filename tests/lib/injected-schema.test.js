@@ -14,7 +14,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hasInjectedSchema, schemaRegression } from '../../lib/injected-schema.js';
+import { hasInjectedSchema, schemaRegression, preserveInjectedSchema } from '../../lib/injected-schema.js';
 
 const LD = (type) => `<script type="application/ld+json">\n{"@type":"${type}"}\n</script>`;
 const PROSE = '<p>A paragraph that carries no structured data whatsoever.</p>';
@@ -95,4 +95,14 @@ test('schemaRegression does NOT fire when a dead type is swapped for a live one'
   const before = LD('FAQPage') + LD('HowTo') + LD('Article') + PROSE;
   const after = LD('BreadcrumbList') + PROSE;
   assert.equal(schemaRegression(before, after), false);
+});
+
+test('preserveInjectedSchema prepends the mirror\'s JSON-LD only when the new body would lose it', () => {
+  const ld = '<script type="application/ld+json">{"@type":"BreadcrumbList"}</script>';
+  const after = preserveInjectedSchema(`${ld}\n<p>old</p>`, '<p>new</p>');
+  assert.equal(hasInjectedSchema(after), true);
+  assert.equal(after, `${ld}\n<p>new</p>`);
+  assert.equal(preserveInjectedSchema('<p>old</p>', '<p>new</p>'), '<p>new</p>');
+  const withOwn = `${ld}<p>new</p>`;
+  assert.equal(preserveInjectedSchema(`${ld}<p>old</p>`, withOwn), withOwn);
 });
