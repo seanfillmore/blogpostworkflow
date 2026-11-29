@@ -116,3 +116,12 @@ test('concludeDue: serp flat maps to no_change', async () => {
   const r = await concludeDue([serp()], deps, now);
   assert.equal(r.entries[0].verdict.label, 'no_change');
 });
+
+test('concludeDue: serp verdict totals are scaled to 28 days', async () => {
+  const deps = { measure: async () => ({ clicks: 56, ctr: 0.03, position: 8, impressions: 20000, revenue: 20 }), controlDrift: async () => 0, revertSerp: async () => {} };
+  const r = await concludeDue([serp({ applied_at: '2026-11-03T00:00:00Z' })], deps, new Date('2026-12-29T00:00:00Z'));
+  assert.equal(r.entries[0].verdict.window_days, 56);
+  assert.equal(r.entries[0].verdict.clicks, 28);
+  assert.equal(r.entries[0].verdict.revenue, 10);
+  assert.equal(r.entries[0].verdict.current.clicks, 56);
+});
