@@ -91,3 +91,28 @@ test('revertSerpOps restores original or deletes', () => {
   const ops = revertSerpOps({ original_title_tag: 'Old', original_description_tag: null }, [{ id: 7, namespace: 'global', key: 'description_tag' }]);
   assert.deepEqual(ops, [{ op: 'set', key: 'title_tag', value: 'Old' }, { op: 'delete', key: 'description_tag', id: 7 }]);
 });
+
+test('concludeDue: serp re-check measures a window ending now, up to day 56', async () => {
+  const tos = [];
+  const deps = { measure: async (_e, w) => { tos.push(w.to); return { clicks: 1, ctr: 0.03, position: 8, impressions: 50 }; }, controlDrift: async () => null, revertSerp: async () => {} };
+  const d40 = new Date('2026-12-10T00:00:00Z');
+  const e = serp({ applied_at: '2026-11-01T00:00:00Z' });
+  await concludeDue([e], deps, d40);
+  assert.equal(tos[0], '2026-12-10');
+  await concludeDue([e], deps, new Date('2027-02-01T00:00:00Z'));
+  assert.equal(tos[1], '2026-12-27');
+});
+
+test('concludeDue: failed revert emits revert-failed and keeps entry applied', async () => {
+  const deps = { measure: async () => ({ clicks: 200, ctr: 0.01, position: 8, impressions: 20000 }), controlDrift: async () => 0, revertSerp: async () => { throw new Error('shopify down'); } };
+  const e = serp();
+  const r = await concludeDue([e], deps, now);
+  assert.equal(r.entries[0], e);
+  assert.equal(r.events[0].kind, 'revert-failed');
+});
+
+test('concludeDue: serp flat maps to no_change', async () => {
+  const deps = { measure: async () => ({ clicks: 500, ctr: 0.03, position: 8, impressions: 20000 }), controlDrift: async () => 0, revertSerp: async () => {} };
+  const r = await concludeDue([serp()], deps, now);
+  assert.equal(r.entries[0].verdict.label, 'no_change');
+});
