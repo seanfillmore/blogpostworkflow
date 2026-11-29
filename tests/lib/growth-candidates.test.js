@@ -122,3 +122,11 @@ test('every page excluded leaves every list empty', () => {
   assert.deepEqual([r.serp, r.buyBox, r.link.sources, r.link.targets], [[], [], [], []]);
   assert.ok(r.excluded.length >= 2);
 });
+
+test('minor a: a handle shared across resource types is kept once (first wins), the rest excluded', () => {
+  const c = buildCandidates(inputs(art('lotion'), { path: '/collections/lotion' }), facts());
+  const all = [...c.serp, ...c.buyBox, ...c.link.sources, ...c.link.targets];
+  assert.ok(all.every((p) => p.resourceType === 'article'));
+  assert.equal(c.serp.length, 1);
+  assert.deepEqual(c.excluded.filter((e) => e.reason === 'same handle as another candidate'), [{ handle: 'lotion', action: 'all', reason: 'same handle as another candidate' }]);
+});

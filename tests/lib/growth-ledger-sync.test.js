@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { syncWithQueue, concludeDue, revertSerpOps, EXPIRE_DAYS, RECHECK_LIMIT_DAYS } from '../../lib/growth-ledger.js';
+import { syncWithQueue, concludeDue, revertSerpOps, serpRevertConflicts, CHANGED_BY_ANOTHER_WRITER, EXPIRE_DAYS, RECHECK_LIMIT_DAYS } from '../../lib/growth-ledger.js';
 
 const now = new Date('2026-12-30T00:00:00Z');
 const entry = (o = {}) => ({ id: 'e1', action: 'buy-box', queueItem: 'q1.json', status: 'queued', created_at: '2026-12-25T00:00:00Z', baseline: { clicks: 100, ctr: 0.01, position: 8, window: { from: 'a', to: 'b' } }, ...o });
@@ -124,4 +124,36 @@ test('concludeDue: serp verdict totals are scaled to 28 days', async () => {
   assert.equal(r.entries[0].verdict.clicks, 28);
   assert.equal(r.entries[0].verdict.revenue, 10);
   assert.equal(r.entries[0].verdict.current.clicks, 56);
+});
+
+test('minor b: a pending item with an error is held with that error', () => {
+  const r = syncWithQueue([entry()], () => ({ status: 'pending', created_at: '2026-12-25T00:00:00Z', error: 'HTTP 500 from Shopify' }), now);
+  assert.equal(r.entries[0].status, 'held');
+  assert.equal(r.entries[0].hold_reason, 'HTTP 500 from Shopify');
+});
+
+test('I5: serpRevertConflicts names a written tag whose live value changed or vanished', () => {
+  const e = { written_title_tag: 'New T', written_description_tag: 'New D' };
+  const mf = (t, d) => [
+    ...(t == null ? [] : [{ id: 1, namespace: 'global', key: 'title_tag', value: t }]),
+    ...(d == null ? [] : [{ id: 2, namespace: 'global', key: 'description_tag', value: d }]),
+  ];
+  assert.deepEqual(serpRevertConflicts(e, mf('New T', 'New D')), []);
+  assert.deepEqual(serpRevertConflicts(e, mf('Someone else', 'New D')), ['title_tag']);
+  assert.deepEqual(serpRevertConflicts(e, mf('New T', null)), ['description_tag']);
+  assert.deepEqual(serpRevertConflicts({ written_title_tag: 'New T', written_description_tag: null }, mf('New T', 'x')), []);
+  assert.deepEqual(serpRevertConflicts({}, mf('a', 'b')), ['title_tag', 'description_tag'], 'unrecorded writes cannot be verified');
+});
+
+test('I5: a revert that finds another writer\'s change concludes the entry confounded, not reverted', async () => {
+  const e = entry({ action: 'serp-copy', status: 'applied', applied_at: '2026-11-01T00:00:00Z', baseline: { clicks: 200, impressions: 20000, ctr: 0.01, position: 8, window: { from: 'a', to: 'b' } } });
+  const res = await concludeDue([e], {
+    measure: async () => ({ window: { from: 'c', to: 'd' }, clicks: 20, impressions: 20000, ctr: 0.001, position: 8, revenue: 0 }),
+    controlDrift: async () => 0,
+    revertSerp: async () => ({ conflict: CHANGED_BY_ANOTHER_WRITER }),
+  }, now);
+  assert.equal(res.entries[0].status, 'concluded');
+  assert.equal(res.entries[0].verdict.label, 'confounded');
+  assert.equal(res.entries[0].verdict.reason, 'changed by another writer');
+  assert.ok(!res.events.some((x) => x.kind === 'reverted'));
 });

@@ -21,11 +21,10 @@ import { isLiveOrScheduled } from '../../lib/post-publish-state.js';
 import { createFixCheckout, runFixSession } from '../../lib/fix-session.js';
 import { shipFix, deployServer } from '../../lib/fix-ship.js';
 import { gatherGrowthInputs, generateGrowthRecs } from '../../lib/growth-recs.js';
-import { loadLedger, saveLedger, measurePage, revertSerpOps, MEASURE_DAYS } from '../../lib/growth-ledger.js';
+import { loadLedger, saveLedger, measurePage, revertSerpOps, serpRevertConflicts, CHANGED_BY_ANOTHER_WRITER, MEASURE_DAYS } from '../../lib/growth-ledger.js';
 import { pageFromUrl } from '../../lib/growth-candidates.js';
 import { makeSerpCopyGenerator } from '../../lib/growth-actions.js';
-import { metafieldResourceFor, RESOURCE_PATH } from '../../lib/queue-apply.js';
-import { mayEditLivePost } from '../../lib/post-edit-gate.js';
+import { metafieldResourceFor, RESOURCE_PATH, growthEditVerdict } from '../../lib/queue-apply.js';
 import { loadClusterHold } from '../../lib/cluster-hold.js';
 import { clusterForText } from '../../lib/cluster-revenue.js';
 import { MAX_GATE_ATTEMPTS } from '../../lib/queue-autoapply.js';
@@ -104,6 +103,36 @@ function localArticlePost(handle) {
   const slug = resolveArticleHandle(handle);
   const meta = slug ? getPostMeta(slug) : null;
   return slug && meta ? { slug, meta } : null;
+}
+
+/**
+ * Revert a regressed growth search change through an injected Shopify client.
+ * Restores (or deletes) only while every tag the entry wrote still holds the
+ * value it wrote; if another writer has changed one since, nothing is written
+ * and `{conflict}` is returned (the ledger concludes the entry `confounded`).
+ * edit-gate kind: repair (auto-reverting a regressed growth title/meta change).
+ */
+export async function performSerpRevert(entry, s) {
+  if (!entry?.resource_id) throw new Error('ledger entry has no resource_id');
+  const resource = metafieldResourceFor({ resource_type: entry.resourceType, collection_kind: entry.collection_kind });
+  const current = await s.getMetafields(resource, entry.resource_id);
+  const changed = serpRevertConflicts(entry, current);
+  if (changed.length) return { conflict: CHANGED_BY_ANOTHER_WRITER, keys: changed };
+  for (const op of revertSerpOps(entry, current)) {
+    if (op.op === 'set') await s.upsertMetafield(resource, entry.resource_id, 'global', op.key, op.value);
+    else await s.deleteMetafield(op.id);
+  }
+  return { reverted: true };
+}
+
+/** Stamp a growth queue item reverted (the ledger undid it), in queueDir. */
+export function markQueueItemRevertedIn(queueDir, slug, reason, now = new Date()) {
+  const p = join(queueDir, `${slug}.json`);
+  const item = JSON.parse(readFileSync(p, 'utf8'));
+  const at = now.toISOString();
+  Object.assign(item, { status: 'reverted', reverted_at: at, reverted_by: 'recap-reviewer', reverted_reason: reason, updated_at: at });
+  writeAtomic(p, item);
+  return item;
 }
 
 export async function realDeps() {
@@ -356,17 +385,11 @@ export async function realDeps() {
         return Number.isFinite(base.ctr) && Number.isFinite(cur.ctr) ? cur.ctr - base.ctr : null;
       } catch { return null; }
     },
-    // Restore the prior title_tag / description_tag, or delete one we created.
-    // edit-gate kind: repair (auto-reverting a regressed growth title/meta change).
-    async revertSerp(entry) {
-      if (!entry?.resource_id) throw new Error('ledger entry has no resource_id');
-      const resource = metafieldResourceFor({ resource_type: entry.resourceType, collection_kind: entry.collection_kind });
-      const s = await shopify();
-      for (const op of revertSerpOps(entry, await s.getMetafields(resource, entry.resource_id))) {
-        if (op.op === 'set') await s.upsertMetafield(resource, entry.resource_id, 'global', op.key, op.value);
-        else await s.deleteMetafield(op.id);
-      }
-    },
+    // Restore the prior title_tag / description_tag, or delete one we created,
+    // unless another writer has changed what the growth item wrote.
+    revertSerp: async (entry) => performSerpRevert(entry, await shopify()),
+    // Called by the growth step only with --apply.
+    markQueueItemReverted: async (slug, reason) => markQueueItemRevertedIn(QUEUE_DIR, slug, reason),
     async growthFacts() {
       const hold = loadClusterHold({ root: ROOT });
       let liveTargets = new Set();
@@ -382,7 +405,8 @@ export async function realDeps() {
         }
       } catch { liveTargets = new Set(); /* no link targets this run */ }
       return {
-        mayEdit: (handle, kind) => mayEditLivePost(handle, kind),
+        // Collections/products/pages are also held by their own change-event history.
+        mayEdit: (target, kind) => growthEditVerdict(target, kind),
         ctrProtected: ctrProtectedHandles(ROOT),
         heldClusters: hold.heldSet || new Set(),
         clusterOf: (text) => clusterForText(text),

@@ -382,6 +382,15 @@ async function growthStep({ deps, apply, clock, pastCutoff }) {
       growth.ledger.events.push(...res.events);
       const ended = new Set(res.events.filter((ev) => ev.kind === 'concluded' || ev.kind === 'reverted').map((ev) => ev.id));
       growth.ledger.concludedToday = entries.filter((e) => ended.has(e.id));
+      // A reverted title is also marked on its queue item, so the dashboard's
+      // Revert cannot restore it a second time over a later writer's change.
+      if (apply) {
+        for (const ev of res.events.filter((x) => x.kind === 'reverted')) {
+          const entry = entries.find((x) => x.id === ev.id);
+          if (!entry?.queueItem) continue;
+          try { await deps.markQueueItemReverted(entry.queueItem, `growth ledger: search change regressed (${ev.reason})`); } catch (e) { fail(`marking ${entry.queueItem} reverted`, e); }
+        }
+      }
     } catch (e) { fail('measure step', e); }
   }
 

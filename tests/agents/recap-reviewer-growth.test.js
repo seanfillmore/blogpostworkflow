@@ -39,6 +39,7 @@ function fakeDeps(over = {}) {
     measureEntry: async () => ({ window: { from: '2026-10-01', to: '2026-10-29' }, days: 28, clicks: 100, impressions: 9000, ctr: 0.011, position: 8, revenue: 0, orders: 0 }),
     controlDrift: async () => 0,
     revertSerp: log('revertSerp'),
+    markQueueItemReverted: log('markQueueItemReverted'),
     gatherGrowthInputs: async () => ({ quick_wins: { top: [{ slug: 'best-lotion' }] }, missing: [] }),
     growthFacts: async () => ({ mayEdit: () => ({ allowed: true }), hasBuyBox: () => true, hasLocalPost: () => true }),
     generateGrowthRecs: log('generateGrowthRecs', { recs: [serpRec(), askRec()], dropped: [] }),
@@ -146,7 +147,7 @@ test('a due serp entry that regressed is reverted only with --apply; a dry run n
   const mk = () => {
     const deps = fakeDeps({ measureEntry: async () => ({ window: { from: '2026-10-01', to: '2026-10-29' }, days: 28, clicks: 20, impressions: 20000, ctr: 0.001, position: 8, revenue: 0 }) });
     deps.setLedger({ entries: [{
-      id: 'gr-s', handle: 's', action: 'serp-copy', status: 'applied', applied_at: '2026-10-01T15:00:00Z', resourceType: 'article', resource_id: 9,
+      id: 'gr-s', handle: 's', action: 'serp-copy', status: 'applied', queueItem: 'growth-serp-s-20261001', applied_at: '2026-10-01T15:00:00Z', resourceType: 'article', resource_id: 9,
       baseline: { window: { from: '2026-09-03', to: '2026-09-30' }, days: 28, clicks: 200, impressions: 20000, ctr: 0.01, position: 8 },
     }], asks: {} });
     return deps;
@@ -161,6 +162,11 @@ test('a due serp entry that regressed is reverted only with --apply; a dry run n
   const r = await runReview(deps, { apply: true, now: MORNING });
   assert.equal(deps.calls.filter((c) => c[0] === 'revertSerp').length, 1);
   assert.deepEqual(r.growth.ledger.concludedToday.map((e) => [e.id, e.status]), [['gr-s', 'reverted']]);
+  // minor d: the queue item is marked reverted too, only with --apply.
+  const marks = deps.calls.filter((c) => c[0] === 'markQueueItemReverted');
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0][1], 'growth-serp-s-20261001');
+  assert.ok(!dry.names().includes('markQueueItemReverted'));
 });
 
 test('an unreadable ledger saves nothing and downgrades page recs instead of queueing unmeasured work', async () => {
@@ -213,4 +219,51 @@ test('held entries are reported in ledger.held with their reason', async () => {
   deps.setLedger({ entries: [{ id: 'gr-h', handle: 'h', action: 'buy-box', status: 'queued', queueItem: 'q-h', created_at: '2026-11-28T11:00:00Z', baseline: {} }], asks: {} });
   const r = await runReview(deps, { apply: true, now: MORNING });
   assert.deepEqual(r.growth.ledger.held, [{ handle: 'h', action: 'buy-box', status_reason: 'health gate' }]);
+});
+
+// ── real-deps: safe revert (I5), queue mark (minor d), non-article cooldown (I4) ──
+
+import { performSerpRevert, markQueueItemRevertedIn } from '../../agents/recap-reviewer/real-deps.js';
+
+function fakeShop(current) {
+  const log = { upserts: [], deletes: [] };
+  return {
+    log,
+    getMetafields: async () => current,
+    upsertMetafield: async (...a) => { log.upserts.push([a[0], a[1], a[3], a[4]]); },
+    deleteMetafield: async (id) => { log.deletes.push(id); },
+  };
+}
+const serpEntry = (o = {}) => ({
+  resourceType: 'collection', collection_kind: 'custom', resource_id: 9,
+  original_title_tag: 'Old T', original_description_tag: null,
+  written_title_tag: 'New T', written_description_tag: 'New D', ...o,
+});
+
+test('I5: performSerpRevert restores and deletes only while the live tags still hold what the item wrote', async () => {
+  const s = fakeShop([{ id: 1, namespace: 'global', key: 'title_tag', value: 'New T' }, { id: 2, namespace: 'global', key: 'description_tag', value: 'New D' }]);
+  const r = await performSerpRevert(serpEntry(), s);
+  assert.equal(r.reverted, true);
+  assert.deepEqual(s.log.upserts, [['custom_collections', 9, 'title_tag', 'Old T']]);
+  assert.deepEqual(s.log.deletes, [2]);
+});
+
+test('I5: performSerpRevert writes nothing when another writer changed a tag since', async () => {
+  const s = fakeShop([{ id: 1, namespace: 'global', key: 'title_tag', value: 'Hand-edited title' }, { id: 2, namespace: 'global', key: 'description_tag', value: 'New D' }]);
+  const r = await performSerpRevert(serpEntry(), s);
+  assert.deepEqual([r.conflict, r.keys], ['changed by another writer', ['title_tag']]);
+  assert.deepEqual([s.log.upserts.length, s.log.deletes.length], [0, 0]);
+});
+
+test('minor d: markQueueItemRevertedIn stamps the item so the dashboard cannot revert it again', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'growth-mark-'));
+  writeFileSync(join(dir, 'growth-serp-x-20261001.json'), JSON.stringify({ slug: 'growth-serp-x-20261001', status: 'published' }));
+  markQueueItemRevertedIn(dir, 'growth-serp-x-20261001', 'regressed', new Date('2026-11-29T11:05:00Z'));
+  const item = JSON.parse(readFileSync(join(dir, 'growth-serp-x-20261001.json'), 'utf8'));
+  assert.deepEqual([item.status, item.reverted_by, item.reverted_at, item.reverted_reason], ['reverted', 'recap-reviewer', '2026-11-29T11:05:00.000Z', 'regressed']);
+});
+
+test('I4: the candidate edit fact uses growthEditVerdict, so a collection sees its own change events', () => {
+  const src = readFileSync('agents/recap-reviewer/real-deps.js', 'utf8');
+  assert.match(src, /mayEdit: \(target, kind\) => growthEditVerdict\(target, kind\)/);
 });
