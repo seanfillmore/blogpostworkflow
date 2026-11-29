@@ -233,3 +233,27 @@ test('filterRepeatAsks hides a 3-day-old repeat and shows an 8-day-old one with 
   assert.ok(history.idea);
   assert.equal(hist.idea, undefined);
 });
+
+test('askKey: trailing punctuation stripped, no false paths, no apostrophe quotes', () => {
+  assert.equal(askKey({ move: 'Fix /products/lotion.' }), askKey({ move: 'Fix /products/lotion' }));
+  assert.equal(askKey({ move: 'Fix /products/lotion.' }), '/products/lotion');
+  assert.ok(!askKey({ move: 'Run an A/B test on pricing' }).startsWith('/'));
+  assert.ok(!askKey({ move: 'Change and/or pause ads 24/7' }).startsWith('/'));
+  assert.ok(!/^\/|decision on brand/.test(askKey({ move: "Sean's decision on Brand's pricing" })));
+  assert.equal(askKey({ move: "Sean's decision on Brand's pricing" }), 'sean s decision brand s pricing');
+  assert.equal(askKey({ move: 'Pause \u201cBrand Search\u201d now' }), 'brand search');
+});
+
+test('a rec dropped for another problem does not reserve its page', () => {
+  const used = new Set();
+  assert.ok(growthRecProblems(typed({ evidence: 'It gets 9,999 impressions.' }), T, inputs, cands, used).length);
+  assert.equal(used.size, 0);
+  assert.deepEqual(growthRecProblems(typed(), T, inputs, cands, used), []);
+});
+
+test('internal-link through generateGrowthRecs returns targetPage', async () => {
+  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
+  const r = await generateGrowthRecs({ inputs, candidates: cands, client: fake([link, good('B')]) });
+  assert.equal(r.recs[0].page.path, '/blogs/news/a');
+  assert.equal(r.recs[0].targetPage.path, '/products/lotion');
+});
