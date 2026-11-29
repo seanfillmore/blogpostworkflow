@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { listQueueItems, writeItem } from '../../performance-engine/lib/queue.js';
-import { getBlogs, getArticle, updateArticle, getProducts, updateProduct, createCustomCollection, upsertMetafield } from '../../../lib/shopify.js';
+import { getBlogs, getArticle, updateArticle, getProducts, updateProduct, createCustomCollection, upsertMetafield, getMetafields, deleteMetafield } from '../../../lib/shopify.js';
 import { buildTriggerCommand, agentForOpportunityItem } from '../lib/opportunity-trigger.js';
 import { ensureLocalPostForUrl } from '../../../lib/ensure-local-post.js';
 // The publish path itself lives in lib/queue-apply.js, shared with the
@@ -24,7 +24,7 @@ export const isArticleGoneError = _isArticleGoneError;
 
 // Shopify calls the shared publish/revert helpers need, injected so those
 // modules stay importable without OAuth credentials.
-const SHOPIFY = { getBlogs, getArticle, updateArticle, getProducts, updateProduct, createCustomCollection, upsertMetafield };
+const SHOPIFY = { getBlogs, getArticle, updateArticle, getProducts, updateProduct, createCustomCollection, upsertMetafield, getMetafields, deleteMetafield };
 
 function findItem(slug) {
   return listQueueItems().find((i) => i.slug === slug) || null;

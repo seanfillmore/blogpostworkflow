@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  planCollectionGap, matchProductsForGap, publishCollectionGap, fixUnclosedHtml, isArticleGoneError, publishBlogRefresh, applyItem, publishSerpMeta, PostEditGateError,
+  planCollectionGap, matchProductsForGap, publishCollectionGap, fixUnclosedHtml, isArticleGoneError, publishBlogRefresh, applyItem, publishSerpMeta, PostEditGateError, growthGateTarget,
 } from '../../lib/queue-apply.js';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { getContentPath, getMetaPath, getPostDir } from '../../lib/posts.js';
@@ -217,8 +217,9 @@ test('growth-serp writes both metafields to the right resource and records serp'
     const deps = serpDeps();
     await applyItem(item, deps);
     assert.deepEqual(deps.writes.map((w) => [w[0], w[1], w[3]]), [[resource, 42, 'title_tag'], [resource, 42, 'description_tag']]);
-    assert.deepEqual(deps.gates, [['best-soap', 'serp']]);
-    assert.deepEqual(deps.records, [['best-soap', 'serp', 'queue-apply']]);
+    const article = item.resource_type === 'article';
+    assert.deepEqual(deps.gates, [[article ? 'best-soap' : `${item.resource_type}:best-soap`, 'serp']]);
+    assert.deepEqual(deps.records, article ? [['best-soap', 'serp', 'queue-apply']] : []);
   }
 });
 
@@ -261,5 +262,41 @@ test('quick-win still gates and records rewrite and stamps last_refreshed_at', a
     assert.deepEqual(gates, ['rewrite']);
     assert.deepEqual(records, ['rewrite']);
     assert.ok(deps.writes.some((w) => 'last_refreshed_at' in w));
+  });
+});
+
+// ── growth slug / gate-target scheme ─────────────────────────────────────────
+
+test('collection growth-serp is gated as collection:<handle>, never via a same-named post', async () => {
+  const handle = `zz-growth-coll-${process.pid}`;
+  const dir = getPostDir(handle);
+  mkdirSync(dir, { recursive: true });
+  try {
+    writeFileSync(getMetaPath(handle), JSON.stringify({ slug: handle, shopify_article_id: 5 }));
+    const item = serpItem({ slug: `growth-serp-${handle}`, target_handle: handle, resource_type: 'collection', collection_kind: 'custom' });
+    const deps = serpDeps();
+    await applyItem(item, deps);
+    assert.deepEqual(deps.gates, [[`collection:${handle}`, 'serp']]);
+    assert.equal(deps.records.length, 0, 'nothing recorded for a non-article');
+    assert.equal(growthGateTarget(item), `collection:${handle}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('article growth-serp resolves through the post, and planner and writer agree', async () => {
+  await withRefreshPost({ shopify_handle: 'the-live-handle' }, async ({ slug }) => {
+    const item = serpItem({ slug: `growth-serp-${slug}`, target_handle: slug, resource_type: 'article' });
+    const deps = serpDeps();
+    await applyItem(item, deps);
+    assert.deepEqual(deps.gates, [['the-live-handle', 'serp']]);
+    assert.deepEqual(deps.records, [['the-live-handle', 'serp', 'queue-apply']]);
+    assert.equal(growthGateTarget(item), 'the-live-handle');
+  });
+});
+
+test('growth-buy-box finds the post by target_handle, not the namespaced slug', async () => {
+  await withRefreshPost({}, async ({ slug, item }) => {
+    const deps = refreshDeps();
+    const r = await applyItem({ ...item, slug: `growth-buy-box-${slug}`, target_handle: slug, trigger: 'growth-buy-box' }, deps);
+    assert.equal(r.published, true);
   });
 });

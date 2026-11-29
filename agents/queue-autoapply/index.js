@@ -55,7 +55,7 @@ import { listQueueItems, writeItem } from '../performance-engine/lib/queue.js';
 import { getContentPath, ROOT as POSTS_ROOT } from '../../lib/posts.js';
 import { loadClusterHold, corroboratedClassification, holdBanner } from '../../lib/cluster-hold.js';
 import { planRun, cooldownTargets, targetSlugFor, editKindForItem, MAX_APPLIES_PER_RUN, DECISION_LABELS } from '../../lib/queue-autoapply.js';
-import { applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, PostEditGateError } from '../../lib/queue-apply.js';
+import { applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, growthGateTarget, PostEditGateError } from '../../lib/queue-apply.js';
 import { mayEditLivePost } from '../../lib/post-edit-gate.js';
 import { revertPlanFor } from '../../lib/queue-revert.js';
 import { checkEditGate, runEditGateWithRepair } from '../../lib/edit-gate-repair.js';
@@ -207,8 +207,11 @@ async function capturePreviousMeta(item, deps) {
   if (!resource || !item.resource_id) return undefined;
   try {
     const fields = await deps.getMetafields(resource, item.resource_id);
-    const pick = (key) => fields.find((f) => f.namespace === 'global' && f.key === key)?.value ?? null;
-    return { title_tag: pick('title_tag'), description_tag: pick('description_tag') };
+    const find = (key) => fields.find((f) => f.namespace === 'global' && f.key === key);
+    // A successful read that finds no tag records ABSENCE (revert deletes what
+    // the apply creates); a failed read returns undefined = unknown.
+    const absent = ['title_tag', 'description_tag'].filter((k) => !find(k));
+    return { title_tag: find('title_tag')?.value ?? null, description_tag: find('description_tag')?.value ?? null, absent };
   } catch {
     return undefined; // fall back to the item's stored original_* values
   }
@@ -231,7 +234,7 @@ function buildEditGate(items) {
     const kind = editKindForItem(item, { opportunityAgent });
     if (!kind) continue;
     const slug = targetSlugFor(item);
-    const target = editGateTargetFor(findPostMeta(slug)?.meta, slug);
+    const target = item.trigger.startsWith('growth-') ? growthGateTarget(item) : editGateTargetFor(findPostMeta(slug)?.meta, slug);
     out.set(item.slug, { ...mayEditLivePost(target, kind), target });
   }
   return out;

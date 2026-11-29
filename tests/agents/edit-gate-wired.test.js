@@ -94,8 +94,11 @@ function callsGateWithKind(src, kind) {
   const injected = new RegExp(`kind:\\s*'${kind}'[\\s\\S]{0,200}mayEdit:|mayEdit:[\\s\\S]{0,200}kind:\\s*'${kind}'`);
   // A gate call parameterised as `{ kind = 'rewrite' }` (lib/queue-apply.js publishBlogRefresh)
   // declares its default kind in the signature.
-  const defaulted = new RegExp(`\\{\\s*kind\\s*=\\s*'${kind}'\\s*\\}`);
-  return direct.test(src) || (defaulted.test(src) && /mayEditLivePost\)?\([^;]*?\bkind\b/.test(src)) || (injected.test(src) && /mayEdit:\s*(apply \? )?mayEditLivePost/.test(src));
+  // The default must sit in the SAME function as the gate call that uses `kind`.
+  const defaulted = new RegExp(`function\\s+\\w+\\([^)]*\\{\\s*kind\\s*=\\s*'${kind}'\\s*\\}[^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}\\n`);
+  const dm = defaulted.exec(src);
+  const defaultedOk = !!dm && /mayEditLivePost\)?\([^;]*?\bkind\b/.test(dm[1]);
+  return direct.test(src) || defaultedOk || (injected.test(src) && /mayEdit:\s*(apply \? )?mayEditLivePost/.test(src));
 }
 
 test('every gated writer imports lib/post-edit-gate.js and asks it with its declared kind', () => {

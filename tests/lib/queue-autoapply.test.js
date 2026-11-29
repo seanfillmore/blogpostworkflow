@@ -357,3 +357,15 @@ test('GROWTH_EXPIRE_DAYS matches the growth ledger EXPIRE_DAYS', async () => {
   const { EXPIRE_DAYS } = await import('../../lib/growth-ledger.js');
   assert.equal(GROWTH_EXPIRE_DAYS, EXPIRE_DAYS);
 });
+
+test('targetSlugFor returns target_handle for growth items', () => {
+  assert.equal(targetSlugFor(growth({ slug: 'growth-serp-best-soap', target_handle: 'best-soap' })), 'best-soap');
+});
+
+test('growth expiry is decided before the health-claim gate', () => {
+  const old = growth({
+    created_at: new Date(Date.now() - 20 * 86400000).toISOString(),
+    proposed_meta: { seo_title: 'Heals eczema', seo_description: 'cures eczema' },
+  });
+  assert.equal(decide(old).action, 'dismiss');
+});

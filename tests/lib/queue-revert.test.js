@@ -120,3 +120,35 @@ test('growth-buy-box and growth-link revert from backup_html_path like a blog re
     assert.equal(plan.backup_html_path, '/tmp/a.backup.html');
   }
 });
+
+function revertDeps(existing) {
+  const log = { upserts: [], deletes: [] };
+  return {
+    log,
+    getMetafields: async () => existing,
+    upsertMetafield: async (...a) => { log.upserts.push(a.slice(0, 5)); },
+    deleteMetafield: async (id) => { log.deletes.push(id); },
+  };
+}
+const growthPlan = (previous) => ({ revert_plan: { kind: 'metafield', resource: 'articles', resource_id: 7, written: ['title_tag', 'description_tag'], previous } });
+
+test('revert deletes both tags the apply created when neither existed', async () => {
+  const deps = revertDeps([{ id: 1, namespace: 'global', key: 'title_tag' }, { id: 2, namespace: 'global', key: 'description_tag' }]);
+  const r = await revertQueueItem(growthPlan({ title_tag: null, description_tag: null, absent: ['title_tag', 'description_tag'] }), deps);
+  assert.equal(r.reverted, true);
+  assert.deepEqual(deps.log.deletes, [1, 2]);
+  assert.equal(deps.log.upserts.length, 0);
+});
+
+test('revert restores a tag that existed and deletes one that did not', async () => {
+  const deps = revertDeps([{ id: 1, namespace: 'global', key: 'title_tag' }, { id: 2, namespace: 'global', key: 'description_tag' }]);
+  await revertQueueItem(growthPlan({ title_tag: 'Old', description_tag: null, absent: ['description_tag'] }), deps);
+  assert.deepEqual(deps.log.upserts, [['articles', 7, 'global', 'title_tag', 'Old']]);
+  assert.deepEqual(deps.log.deletes, [2]);
+});
+
+test('revert never reports success while a growth-written tag is unknown', async () => {
+  const deps = revertDeps([]);
+  await assert.rejects(() => revertQueueItem(growthPlan({ title_tag: 'Old', description_tag: null }), deps), /unknown/);
+  assert.equal(deps.log.upserts.length, 0);
+});
