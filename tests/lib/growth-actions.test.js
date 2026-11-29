@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig, distinctnessIgnoringRankingWords } from '../../lib/growth-actions.js';
+import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig, distinctnessIgnoringRankingWords, productNounTails } from '../../lib/growth-actions.js';
 import { seoCopyViolationsForItem } from '../../lib/queue-autoapply.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
@@ -369,7 +369,7 @@ test('planSerp passes the title_tag as the ranking-word source', async () => {
 
 test('linkAnchorCandidates orders model anchor, title, handle, stripped handle', () => {
   assert.deepEqual(linkAnchorCandidates('our foaming soap', 'Organic Foaming Hand Soap', 'organic-foaming-hand-soap'),
-    ['our foaming soap', 'Organic Foaming Hand Soap', 'foaming hand soap']);
+    ['our foaming soap', 'Organic Foaming Hand Soap', 'foaming hand soap', 'Hand Soap']);
 });
 
 test('link falls back to the target title when the model anchor is absent', async () => {
@@ -499,4 +499,47 @@ test('the generator accepts a ranking-word-keeping rewrite of a title made only 
   const out = await makeSerpCopyGenerator({ client, ingredientConfig: LOTION_CFG })(page('non-toxic-body-lotion', 'collection'), serpRec('non-toxic-body-lotion', 'collection'), collCtx);
   assert.equal(out.error, undefined, out.error);
   assert.equal(client.calls.length, 1);
+});
+
+// ── link anchor sub-phrases ──────────────────────────────────────────────────
+
+test('productNounTails: 2-4 word tails ending in the product noun, filler-led tails skipped', () => {
+  assert.deepEqual(productNounTails('Organic Foaming Hand Soap'), ['Foaming Hand Soap', 'Hand Soap']);
+  assert.deepEqual(productNounTails('Coconut Oil Toothpaste'), ['Coconut Oil Toothpaste', 'Oil Toothpaste']);
+  assert.deepEqual(productNounTails('Organic Foaming Hand Soap (3 Pack)'), ['Foaming Hand Soap', 'Hand Soap']);
+  assert.deepEqual(productNounTails('The Best Soap'), []);
+  assert.deepEqual(productNounTails('Soap'), []);
+});
+
+test('link falls back to a title sub-phrase: "hand soap" for Organic Foaming Hand Soap', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p>Wash with a gentle hand soap before you moisturize.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Organic Foaming Hand Soap',
+  });
+  const rec = { ...linkRec('post', 'organic foaming hand soap'), targetPage: page('organic-foaming-hand-soap', 'product') };
+  const r = await buildGrowthItems([rec], deps, NOW);
+  assert.equal(r.items.length, 1, r.downgraded[0]?.reason);
+  assert.equal(r.items[0].anchor_used, 'Hand Soap');
+  assert.match(readFileSync(r.items[0].refreshed_html_path, 'utf8'), /<a href="[^"]+organic-foaming-hand-soap" title="Organic Foaming Hand Soap">hand soap<\/a>/);
+});
+
+test('link falls back to the title for Coconut Oil Toothpaste', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p>Many readers switch to a coconut oil toothpaste.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Coconut Oil Toothpaste',
+  });
+  const rec = { ...linkRec('post', 'our SLS-free coconut oil toothpaste'), targetPage: page('coconut-oil-toothpaste', 'product') };
+  const r = await buildGrowthItems([rec], deps, NOW);
+  assert.equal(r.items.length, 1, r.downgraded[0]?.reason);
+  assert.equal(r.items[0].anchor_used, 'Coconut Oil Toothpaste');
+});
+
+test('sub-phrase fallbacks are skipped when the article already links the target', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p><a href="/products/organic-foaming-hand-soap">x</a> and a gentle hand soap.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Organic Foaming Hand Soap',
+  });
+  const rec = { ...linkRec('post', 'organic foaming hand soap'), targetPage: page('organic-foaming-hand-soap', 'product') };
+  const r = await buildGrowthItems([rec], deps, NOW);
+  assert.equal(r.items.length, 0);
 });
