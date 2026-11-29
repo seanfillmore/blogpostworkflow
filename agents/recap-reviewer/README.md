@@ -27,7 +27,7 @@ into deduplicated items with one route each.
 | B | remediate-draft | `content-remediator --slug` once; still blocked on a later morning: move the post dir to `data/posts/_orphaned/` with a sidecar and the calendar item to `data/calendar/_dropped/`. |
 | B | remove | `removal.js`: up to 5 LOW_DEMAND posts, backup, by-number redirect pick among specific same-cluster pages (never `/`), HEAD 200, `killPost`, check its redirect record, verify the 301 and re-HEAD the target, then `fix-redirect-links --apply` once. |
 | C | fix-session | `fix.js`: one session per run (the item with the most rows, under 3 attempts), ship only on `fixed`. |
-| D | growth | `lib/growth-recs.js`, after Unit C has finished. |
+| D | growth | `lib/growth-recs.js`, after Unit C has finished. Closed loop: picks pages by number from `lib/growth-candidates.js`, builds at most 3 queue items a day (`lib/growth-actions.js`: serp-copy, buy-box, internal-link; `ask` stays advice), records each in the ledger (`lib/growth-ledger.js`) before queueing, and judges every change at 28 days. `queue-autoapply` applies them under the existing gates. |
 
 Nothing starts at or after 14:30 UTC; unstarted work is `deferred to tomorrow`.
 A fix session's timeout is `min(45 min, time left to 14:30)`, and none starts
