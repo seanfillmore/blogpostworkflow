@@ -72,9 +72,9 @@ test('5 page recs produce at most 3 items, the rest downgraded', async () => {
 test('serp item carries originals from metafields and a matching ledger entry', async () => {
   const deps = makeDeps();
   const r = await buildGrowthItems([serpRec('best-lotion')], deps, NOW);
-  const item = readItem(deps, 'growth-serp-best-lotion');
+  const item = readItem(deps, 'growth-serp-best-lotion-20261129');
   assert.equal(item.trigger, 'growth-serp');
-  assert.equal(item.slug, 'growth-serp-best-lotion');
+  assert.equal(item.slug, 'growth-serp-best-lotion-20261129');
   assert.equal(item.target_handle, 'best-lotion');
   assert.equal(item.resource_type, 'article');
   assert.equal(item.resource_id, 555);
@@ -87,7 +87,7 @@ test('serp item carries originals from metafields and a matching ledger entry', 
   assert.equal(seoCopyViolationsForItem(item), null);
 
   const [entry] = r.entries;
-  assert.equal(entry.queueItem, 'growth-serp-best-lotion');
+  assert.equal(entry.queueItem, 'growth-serp-best-lotion-20261129');
   assert.equal(entry.action, 'serp-copy');
   assert.equal(entry.handle, 'best-lotion');
   assert.equal(entry.baseline.handle, 'best-lotion');
@@ -102,7 +102,7 @@ test('serp on a collection carries collection_kind; absent tags record null', as
     resourceFor: async () => ({ resourceId: 9, collectionKind: 'smart', title: 'Lotions', bodyHtml: '', metafields: [] }),
   });
   await buildGrowthItems([serpRec('lotions', 'collection')], deps, NOW);
-  const item = readItem(deps, 'growth-serp-lotions');
+  const item = readItem(deps, 'growth-serp-lotions-20261129');
   assert.equal(item.collection_kind, 'smart');
   assert.equal(item.resource_type, 'collection');
   assert.equal(item.proposed_meta.original_title_tag, null);
@@ -132,7 +132,7 @@ test('link with a present anchor writes the linked body and backup', async () =>
   const deps = makeDeps();
   const r = await buildGrowthItems([linkRec('post')], deps, NOW);
   assert.equal(r.items.length, 1);
-  const item = readItem(deps, 'growth-link-post');
+  const item = readItem(deps, 'growth-link-post-20261129');
   assert.equal(item.trigger, 'growth-link');
   const html = readFileSync(item.refreshed_html_path, 'utf8');
   assert.match(html, /<a href="https:\/\/www\.realskincare\.com\/collections\/coconut-lotion" title="Coconut Lotion">body lotion<\/a>/);
@@ -142,7 +142,7 @@ test('link with a present anchor writes the linked body and backup', async () =>
 test('buy-box writes both files and an item pointing at them', async () => {
   const deps = makeDeps();
   const r = await buildGrowthItems([buyRec('post')], deps, NOW);
-  const item = readItem(deps, 'growth-buy-box-post');
+  const item = readItem(deps, 'growth-buy-box-post-20261129');
   assert.equal(item.trigger, 'growth-buy-box');
   assert.equal(item.target_handle, 'post');
   assert.equal(item.resource_type, 'article');
@@ -151,7 +151,7 @@ test('buy-box writes both files and an item pointing at them', async () => {
   assert.equal(item.backup_html_path, join(deps.refreshDir, 'post-growth-20261129.backup.html'));
   assert.match(readFileSync(item.refreshed_html_path, 'utf8'), /rsc-featured-product/);
   assert.equal(readFileSync(item.backup_html_path, 'utf8'), BODY);
-  assert.equal(r.entries[0].queueItem, 'growth-buy-box-post');
+  assert.equal(r.entries[0].queueItem, 'growth-buy-box-post-20261129');
   assert.equal(r.entries[0].baseline.clicks, 40);
 });
 
@@ -178,14 +178,24 @@ test('ask recs are passed through untouched', async () => {
   assert.equal(r.downgraded.length, 0);
 });
 
-test('an existing pending item is not overwritten', async () => {
+test('an item with the same slug (same-day rerun) is not overwritten', async () => {
   const deps = makeDeps();
-  const path = join(deps.queueDir, 'growth-serp-a.json');
-  writeFileSync(path, JSON.stringify({ slug: 'growth-serp-a', status: 'pending', created_at: '2026-11-20T00:00:00Z' }));
+  const path = join(deps.queueDir, 'growth-serp-a-20261129.json');
+  writeFileSync(path, JSON.stringify({ slug: 'growth-serp-a-20261129', status: 'published', created_at: '2026-11-29T01:00:00Z' }));
   const r = await buildGrowthItems([serpRec('a')], deps, NOW);
   assert.equal(r.items.length, 0);
   assert.equal(r.downgraded[0].reason, 'already queued');
-  assert.equal(JSON.parse(readFileSync(path, 'utf8')).created_at, '2026-11-20T00:00:00Z');
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).status, 'published');
+});
+
+test('an earlier day\'s item for the same page does not block a new one', async () => {
+  const deps = makeDeps();
+  const old = join(deps.queueDir, 'growth-serp-a-20261001.json');
+  writeFileSync(old, JSON.stringify({ slug: 'growth-serp-a-20261001', trigger: 'growth-serp', status: 'published', created_at: '2026-10-01T00:00:00Z', revert_plan: { x: 1 } }));
+  const r = await buildGrowthItems([serpRec('a')], deps, NOW);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].slug, 'growth-serp-a-20261129');
+  assert.deepEqual(JSON.parse(readFileSync(old, 'utf8')).revert_plan, { x: 1 });
 });
 
 test('growth items already created today count toward the daily cap', async () => {
