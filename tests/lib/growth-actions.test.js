@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig, distinctnessIgnoringRankingWords, productNounTails } from '../../lib/growth-actions.js';
+import { buildGrowthItems, makeSerpCopyGenerator, MAX_GROWTH_ITEMS_PER_DAY, ungroundedIngredients, linkAnchorCandidates, alreadyLinks, ingredientFamilyFor, loadIngredientConfig, distinctnessIgnoringRankingWords, productNounTails, genericAnchorContextProblem } from '../../lib/growth-actions.js';
 import { seoCopyViolationsForItem } from '../../lib/queue-autoapply.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
@@ -505,7 +505,8 @@ test('the generator accepts a ranking-word-keeping rewrite of a title made only 
 
 test('productNounTails: 2-4 word tails ending in the product noun, filler-led tails skipped', () => {
   assert.deepEqual(productNounTails('Organic Foaming Hand Soap'), ['Foaming Hand Soap', 'Hand Soap']);
-  assert.deepEqual(productNounTails('Coconut Oil Toothpaste'), ['Coconut Oil Toothpaste', 'Oil Toothpaste']);
+  assert.deepEqual(productNounTails('Coconut Oil Toothpaste'), ['Coconut Oil Toothpaste']);
+  assert.deepEqual(productNounTails('Shea Body Butter Bar'), ['Shea Body Butter Bar', 'Body Butter Bar']);
   assert.deepEqual(productNounTails('Organic Foaming Hand Soap (3 Pack)'), ['Foaming Hand Soap', 'Hand Soap']);
   assert.deepEqual(productNounTails('The Best Soap'), []);
   assert.deepEqual(productNounTails('Soap'), []);
@@ -542,4 +543,55 @@ test('sub-phrase fallbacks are skipped when the article already links the target
   const rec = { ...linkRec('post', 'organic foaming hand soap'), targetPage: page('organic-foaming-hand-soap', 'product') };
   const r = await buildGrowthItems([rec], deps, NOW);
   assert.equal(r.items.length, 0);
+});
+
+// ── generic fallback anchor context ──────────────────────────────────────────
+
+const lotionTarget = (over = {}) => ({
+  liveBody: async () => ({ html: '<p>Some prose.</p>', articleId: 11, blogId: 22 }),
+  targetTitle: async () => 'Organic Coconut Body Lotion',
+  ...over,
+});
+const lotionRec = () => ({ ...linkRec('post', 'organic coconut body lotion'), targetPage: page('organic-coconut-body-lotion', 'product') });
+
+test('a generic fallback after a brand name is refused: "Dove body lotion"', async () => {
+  const deps = makeDeps(lotionTarget({ liveBody: async () => ({ html: '<p>Many people grab Dove body lotion first.</p>', articleId: 11, blogId: 22 }) }));
+  const r = await buildGrowthItems([lotionRec()], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.match(r.downgraded[0].reason, /no safe prose occurrence/);
+});
+
+test('a generic fallback after a possessive is refused', () => {
+  const before = '<p>I tried Bronner\'s hand soap once.</p>';
+  const after = '<p>I tried Bronner\'s <a href="/products/x" title="X">hand soap</a> once.</p>';
+  assert.match(genericAnchorContextProblem(before, after, []), /possessive/);
+});
+
+test('"a gentle hand soap" applies via the generic fallback', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p>Wash with a gentle hand soap before you moisturize.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Organic Foaming Hand Soap',
+  });
+  const rec = { ...linkRec('post', 'organic foaming hand soap'), targetPage: page('organic-foaming-hand-soap', 'product') };
+  const r = await buildGrowthItems([rec], deps, NOW);
+  assert.equal(r.items.length, 1, r.downgraded[0]?.reason);
+  assert.equal(r.items[0].anchor_used, 'Hand Soap');
+});
+
+test('a generic fallback in a sentence naming a competitor is refused', async () => {
+  const deps = makeDeps({
+    liveBody: async () => ({ html: '<p>If you liked the hand soap from Native, read on.</p>', articleId: 11, blogId: 22 }),
+    targetTitle: async () => 'Organic Foaming Hand Soap',
+  });
+  const rec = { ...linkRec('post', 'organic foaming hand soap'), targetPage: page('organic-foaming-hand-soap', 'product') };
+  const r = await buildGrowthItems([rec], deps, NOW);
+  assert.equal(r.items.length, 0);
+  const html = '<p>If you liked the <a href="/x" title="x">hand soap</a> from Native, read on.</p>';
+  assert.match(genericAnchorContextProblem('<p>If you liked the hand soap from Native, read on.</p>', html, [{ name: 'Native', domain: 'nativecos.com' }]), /competitor Native/);
+});
+
+test('a sentence-initial capital word does not block a generic fallback', () => {
+  const before = '<p>Ok. Gentle hand soap works.</p>';
+  const after = '<p>Ok. Gentle <a href="/x" title="x">hand soap</a> works.</p>';
+  assert.equal(genericAnchorContextProblem(before, after, []), null);
 });
