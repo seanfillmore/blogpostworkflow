@@ -184,3 +184,11 @@ test('link.opportunities skip targets in a held cluster or with an open recommen
   const boom = buildCandidates(inputs(art('dry-hands')), facts({ linkSourceBody: () => { throw new Error('x'); }, linkTargets: [soapTarget] }));
   assert.deepEqual(boom.link.opportunities, []);
 });
+
+test('opportunity sources carry what their body already links, so a linked target is skipped', () => {
+  const c = buildCandidates(inputs(art('dry-hands')), facts({
+    linkSourceBody: () => '<p>A gentle foaming hand soap is best. See <a href="https://www.realskincare.com/products/organic-foaming-hand-soap?v=1">ours</a>.</p>',
+    linkTargets: [soapTarget], competitors: [],
+  }));
+  assert.deepEqual(c.link.opportunities, []);
+});

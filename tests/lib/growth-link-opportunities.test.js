@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   findLinkOpportunities, GENERIC_COLLECTION_HANDLES, targetAnchors, productNounTails,
-  anchorContextProblem, SCORE,
+  anchorContextProblem, SCORE, linkContext, plainText,
 } from '../../lib/growth-link-opportunities.js';
 
 const SITE = 'https://www.realskincare.com';
@@ -44,12 +45,31 @@ test('skips a competitor sentence and "Dove body lotion"', () => {
   assert.deepEqual(findLinkOpportunities({ sources: [src('b', brand)], targets: [t], competitors: COMPETITORS }), []);
 });
 
-test('skips a target the source already links', () => {
-  const body = '<p>A gentle foaming hand soap is best. See <a href="https://www.realskincare.com/products/organic-foaming-hand-soap?v=1">ours</a>.</p>';
-  assert.deepEqual(findLinkOpportunities({ sources: [src('a', body)], targets: [SOAP], competitors: [] }), []);
-  // Also via the source's own `linked` list.
-  const body2 = '<p>A gentle foaming hand soap is best.</p>';
-  assert.deepEqual(findLinkOpportunities({ sources: [src('a', body2, { linked: ['/products/organic-foaming-hand-soap'] })], targets: [SOAP], competitors: [] }), []);
+test('skips a target in the source\'s supplied linked list (trusted as supplied)', () => {
+  const body = '<p>A gentle foaming hand soap is best.</p>';
+  assert.deepEqual(findLinkOpportunities({ sources: [src('a', body, { linked: ['/products/organic-foaming-hand-soap'] })], targets: [SOAP], competitors: [] }), []);
+  assert.equal(findLinkOpportunities({ sources: [src('a', body)], targets: [SOAP], competitors: [] }).length, 1);
+});
+
+test('the opportunities module does not import lib/growth-candidates.js (no cycle)', () => {
+  const code = readFileSync(new URL('../../lib/growth-link-opportunities.js', import.meta.url), 'utf8');
+  assert.ok(!/from\s+['"]\.\/growth-candidates\.js['"]/.test(code));
+});
+
+test('shared guard: script and style text is not measured; the sentence keeps its closing punctuation once', () => {
+  const before = '<script type="application/ld+json">{"name":"Dove"}</script><style>.x{}</style><p>Try a gentle hand soap today.</p>';
+  const after = before.replace('hand soap', '<a href="/x" title="x">hand soap</a>');
+  const ctx = linkContext(before, after);
+  assert.equal(ctx.sentence, 'Try a gentle hand soap today.');
+  assert.ok(ctx.position > 0.3 && ctx.position < 0.6, String(ctx.position));
+  // "Dove" sits only inside the JSON-LD, so it is no competitor sentence.
+  assert.equal(anchorContextProblem(before, after, [{ name: 'Dove', domain: 'dove.com' }]), null);
+  assert.ok(!plainText('<p>Done today.</p><p>Next.</p>').includes('..'));
+});
+
+test('a target whose anchor words appear nowhere in the body is skipped before any scan', () => {
+  const body = '<p>Nothing relevant here at all.</p>';
+  assert.deepEqual(findLinkOpportunities({ sources: [src('a', body)], targets: [SOAP, LOTION], competitors: [] }), []);
 });
 
 test('excludes generic collections', () => {

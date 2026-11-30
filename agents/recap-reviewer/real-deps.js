@@ -125,7 +125,6 @@ export async function performSerpRevert(entry, s) {
   return { reverted: true };
 }
 
-/** Stamp a growth queue item reverted (the ledger undid it), in queueDir. */
 /**
  * Link-opportunity scoring signals from the growth inputs: the paths
  * seo-impact lists as not converting (sessions, $0 revenue), and each
@@ -146,6 +145,7 @@ export function growthSignals(inputs) {
   return { notConverting, clusterRank };
 }
 
+/** Stamp a growth queue item reverted (the ledger undid it), in queueDir. */
 export function markQueueItemRevertedIn(queueDir, slug, reason, now = new Date()) {
   const p = join(queueDir, `${slug}.json`);
   const item = JSON.parse(readFileSync(p, 'utf8'));
