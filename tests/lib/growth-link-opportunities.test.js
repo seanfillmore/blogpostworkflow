@@ -175,3 +175,20 @@ test('unrelated products are unaffected by exclusions', () => {
   const body = '<p>A gentle foaming hand soap keeps them soft.</p><p>More text here to pad the article out a bit further.</p>';
   assert.equal(findLinkOpportunities({ sources: [src('a', body, { linked: ['/products/coconut-lotion-2-pack'] })], targets: [SOAP], ...ex }).length, 1);
 });
+
+test('anchors must contain a product noun: the long lotion title never yields "clean ingredients"', () => {
+  const t = tgt('non-toxic-body-lotion', 'Non-Toxic Body Lotion Made With Only 6 Clean Ingredients');
+  const anchors = targetAnchors(t).map((a) => a.toLowerCase());
+  assert.ok(anchors.includes('body lotion'));
+  assert.ok(anchors.includes('non-toxic body lotion'));
+  for (const a of anchors) assert.ok(/lotion/.test(a), a);
+  assert.ok(!anchors.some((a) => /clean ingredients/.test(a)));
+  assert.deepEqual(productNounTails(t.title), ['Non-Toxic Body Lotion', 'Body Lotion']);
+});
+
+test('product-noun anchors: existing shapes hold, no-noun titles yield nothing', () => {
+  assert.deepEqual(productNounTails('Organic Foaming Hand Soap'), ['Foaming Hand Soap', 'Hand Soap']);
+  assert.deepEqual(productNounTails('Coconut Oil Toothpaste'), ['Coconut Oil Toothpaste']);
+  assert.deepEqual(productNounTails('Everyday Essentials Pack'), []);
+  assert.deepEqual(targetAnchors(tgt('everyday-essentials', 'Everyday Essentials Pack')), []);
+});
