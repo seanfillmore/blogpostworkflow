@@ -320,5 +320,5 @@ test('growthSignals: not-converting paths and cluster ranks from the inputs', as
 
 test('real growthFacts supplies the link-opportunity facts', () => {
   const src = readFileSync(new URL('../../agents/recap-reviewer/real-deps.js', import.meta.url), 'utf8');
-  for (const k of ['linkSourceBody:', 'linkTargets,', 'competitors:', 'signals: growthSignals(inputs)']) assert.ok(src.includes(k), k);
+  for (const k of ['linkSourceBody:', 'linkTargets,', 'competitors:', 'signals: growthSignals(inputs)', '...bundleExclusions', "'bundles.json'"]) assert.ok(src.includes(k), k);
 });
