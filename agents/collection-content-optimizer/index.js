@@ -57,6 +57,7 @@ import {
   renderGateSkipLines, renderGateRefusalLines, gateSkipSummaryFragment,
 } from '../../lib/seo-copy-health-gate.js';
 import { SEO_COPY_LENGTH_RULE } from '../../lib/seo-copy-length.js';
+import { ingredientGroundingCheck, ingredientGroundingRule, ingredientProblems, INGREDIENT_CATEGORY } from '../../lib/ingredient-grounding.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -306,6 +307,8 @@ Also write:
 
 ${SEO_COPY_COMPLIANCE_RULE}
 
+${ingredientGroundingRule({ handle: collection.handle, title: collection.title })}
+
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
 Return ONLY a JSON object:
@@ -423,14 +426,20 @@ async function publishApprovedCollections() {
       // and may not decide the work is worthless (see data/briefs/_dropped/ for
       // what the other answer cost). Re-running `--queue` regenerates it under
       // the gate; the check itself is regexes, so re-checking daily is free.
-      const compliance = checkSeoCopyFields({
+      const health = checkSeoCopyFields({
         title: item.proposed_meta?.seo_title,
         meta: item.proposed_meta?.seo_description,
         body: rawHtml,
       });
+      // Same refusal for a named ingredient our products do not contain.
+      const ingredientHits = ingredientProblems(
+        { title: item.proposed_meta?.seo_title, meta: item.proposed_meta?.seo_description, body: rawHtml },
+        { handle: item.slug, title: item.proposed_meta?.original_title || item.title, scoped: ['body'] },
+      ).map(({ field, term }) => ({ field, category: INGREDIENT_CATEGORY, why: `names "${term}", which the products do not contain`, match: term }));
+      const compliance = { ok: health.ok && !ingredientHits.length, blocking: [...health.blocking, ...ingredientHits] };
       if (!compliance.ok) {
         const words = [...new Set(compliance.blocking.map((v) => `${v.field}: "${v.match}"`))].join(', ');
-        console.error(`REFUSED (health-claim gate): ${words}`);
+        console.error(`REFUSED (copy gate): ${words}`);
         item.health_gate = {
           refused_at: new Date().toISOString(),
           refused_by: 'collection-content-optimizer --publish-approved',
@@ -668,6 +677,11 @@ async function main() {
           // is not declared because the theme appends a suffix to the rendered
           // <title> — a flat 60 here would certify titles that truncate.
           lengths: { title: 'title', meta: 'description' },
+          // Ingredient grounding (lib/ingredient-grounding.js): config/ingredients.json
+          // is the only truth. On 2026-11-29 a live collection body from this path
+          // said our lotions contain shea butter and aloe vera; none do. The body is
+          // scoped to sentences about our products, so category talk still passes.
+          extraChecks: [ingredientGroundingCheck({ handle: c.handle, title: c.title, scoped: ['body'] })],
         },
       );
 

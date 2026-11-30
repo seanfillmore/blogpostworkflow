@@ -63,6 +63,7 @@ import {
 import {
   ingredientAbsenceCheck, ingredientPromptBlock, ingredientTextFromTemplate,
 } from '../../lib/ingredient-absence-claims.js';
+import { ingredientGroundingCheck, ingredientGroundingRule, ingredientProblems, INGREDIENT_CATEGORY } from '../../lib/ingredient-grounding.js';
 import * as gsc from '../../lib/gsc.js';
 import { getKeywordIdeas } from '../../lib/dataforseo.js';
 import { notify, notifyLatestReport } from '../../lib/notify.js';
@@ -232,19 +233,25 @@ function recordGateSkip(skipped, { label, pageUrl, gated }, budget) {
  * @returns {boolean} true when the caller must skip this item
  */
 function refuseOnClaims(item, resource, refused, extraFields = {}) {
-  const check = checkSeoCopyFields({
+  const fields = {
     'meta title_tag': item.proposed_meta?.seo_title,
     'meta description_tag': item.proposed_meta?.seo_description,
     'page summary': item.proposed_meta?.summary,
     'product title': item.proposed_title?.new_title,
     ...extraFields,
-  });
+  };
+  const health = checkSeoCopyFields(fields);
+  // The same refusal for a named ingredient our products do not contain
+  // (lib/ingredient-grounding.js; config/ingredients.json is the only truth).
+  const ingredientHits = ingredientProblems(fields, { handle: item.slug, scoped: ['faq body'] })
+    .map(({ field, term }) => ({ field, category: INGREDIENT_CATEGORY, why: `names "${term}", which the products do not contain`, match: term }));
+  const check = { ok: health.ok && !ingredientHits.length, blocking: [...health.blocking, ...ingredientHits] };
   if (check.ok) {
     if (item.health_gate) { delete item.health_gate; writeItem(item); }
     return false;
   }
   const words = [...new Set(check.blocking.map((v) => `${v.field}: "${v.match}"`))].join(', ');
-  console.error(`REFUSED (health-claim gate): ${words}`);
+  console.error(`REFUSED (copy gate): ${words}`);
   item.health_gate = {
     refused_at: new Date().toISOString(),
     refused_by: 'product-optimizer --publish-approved',
@@ -508,6 +515,8 @@ Also write:
 
 ${SEO_COPY_COMPLIANCE_RULE}
 
+${ingredientGroundingRule({ handle: collection.handle, title: collection.title })}
+
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
 Return ONLY a JSON object:
@@ -640,6 +649,8 @@ Also provide:
 - projected_impact: 1-sentence estimate of expected improvement
 
 ${SEO_COPY_COMPLIANCE_RULE}
+
+${ingredientGroundingRule({ handle: page.handle, title: page.title })}
 
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
@@ -819,7 +830,7 @@ async function optimizeTitlesMode() {
         {
           extract: (p) => ({ 'product title': p?.new_title }),
           required: ['product title'],
-          extraChecks: [ingredientAbsenceCheck(ingredients)],
+          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title })],
         },
       );
       if (!gated.ok) {
@@ -1022,7 +1033,7 @@ async function fromGscMode() {
         {
           extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description }),
           required: ['title'],
-          extraChecks: [ingredientAbsenceCheck(ingredients)],
+          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title })],
           // `meta` is the SERP snippet; the truncation check rides inside the
           // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
           // declared — the theme appends a suffix to the rendered <title>.
@@ -1140,12 +1151,13 @@ async function pagesFromGscMode() {
       // summary_html, which the theme renders on the page itself.
       const gated = await gateGeneratedCopy(
         (constraint) => rewritePageMeta(
-          { title: c.title, currentMetaTitle: null, currentMetaDesc: null },
+          { title: c.title, handle: c.handle, currentMetaTitle: null, currentMetaDesc: null },
           topQueries, c.gsc, constraint,
         ),
         {
           extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description, 'page summary': p?.summary }),
           required: ['title'],
+          extraChecks: [ingredientGroundingCheck({ handle: c.handle, title: c.title })],
           // `meta` is the SERP snippet; the truncation check rides inside the
           // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
           // declared — the theme appends a suffix to the rendered <title>.
@@ -1286,6 +1298,8 @@ Also write:
 
 ${SEO_COPY_COMPLIANCE_RULE}
 
+${ingredientGroundingRule({ handle: faqPage.handle, title: faqPage.title })}
+
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
 Return ONLY a JSON object:
@@ -1309,6 +1323,7 @@ No explanation, no markdown fences.`,
   const gated = await gateGeneratedCopy(generateFaq, {
     extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description, 'faq body': p?.body_html }),
     required: ['title', 'faq body'],
+    extraChecks: [ingredientGroundingCheck({ handle: faqPage.handle, title: faqPage.title, scoped: ['faq body'] })],
     // `meta` is the SERP snippet; the truncation check rides inside the
     // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
     // declared — the theme appends a suffix to the rendered <title>.
@@ -1700,7 +1715,15 @@ async function main() {
         {
           extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description, body: p?.body_html }),
           required: ['title', 'body'],
-          extraChecks: [ingredientAbsenceCheck(ingredients)],
+          extraChecks: [
+            ingredientAbsenceCheck(ingredients),
+            // A collection body also explains the category, so only its
+            // sentences about our products count; a product body is the product.
+            ingredientGroundingCheck({
+              handle: candidate.raw?.handle, title: candidate.title,
+              scoped: candidate.type === 'product' ? [] : ['body'],
+            }),
+          ],
           // `meta` is the SERP snippet; the truncation check rides inside the
           // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
           // declared — the theme appends a suffix to the rendered <title>.

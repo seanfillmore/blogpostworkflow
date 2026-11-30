@@ -473,6 +473,17 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     log(`  ⊘ health-claim  ${g.slug} [${g.trigger}] — ${words} (refused, left pending, nothing written)`);
   }
 
+  // Ingredient-grounding skips: stored commercial copy names an ingredient our
+  // products do not contain (lib/ingredient-grounding.js). Same treatment as a
+  // health-claim skip: its own row and digest lines, left pending, never an error.
+  const ingredientGated = plan.skip
+    .filter((s) => s.gate === 'ingredient-grounding')
+    .map(({ item, reason, violations }) => ({ slug: item?.slug || null, trigger: item?.trigger || null, reason, violations }));
+  for (const g of ingredientGated) {
+    const words = [...new Set((g.violations || []).map((v) => `${v.field}: "${v.match}"`))].join(', ');
+    log(`  ⊘ ingredient  ${g.slug} [${g.trigger}] — ${words} (refused, left pending, nothing written)`);
+  }
+
   // Edit-gate holds: skipped before the cap by the planner, or refused at the
   // write site. Named in the console AND the digest body; never an error.
   for (const s of plan.skip.filter((x) => x.gate === 'edit-gate')) {
@@ -490,7 +501,7 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
   }
 
   for (const { item, reason, gate } of plan.skip) {
-    if (gate === 'health-claim' || gate === 'edit-gate') continue; // already reported above
+    if (gate === 'health-claim' || gate === 'ingredient-grounding' || gate === 'edit-gate') continue; // already reported above
     log(`  ·  skip     ${item?.slug || '(malformed item)'} — ${reason}`);
   }
 
@@ -504,6 +515,7 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     dismissed,
     gated,
     health_gated: healthGated,
+    ingredient_gated: ingredientGated,
     edit_gate_held: editHeld,
     failed,
     skipped: plan.skip.map(({ item, reason }) => ({ slug: item?.slug || null, trigger: item?.trigger || item?.type || null, reason })),
@@ -540,13 +552,15 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     ...dismissed.map((d) => `DISMISSED ${d.slug} [${d.trigger}] — ${d.reason}`),
     ...gated.map((g) => `GATED     ${g.slug} [${g.trigger}] — ${g.reason} (${g.repair_attempts} repair attempts; stays pending for the repair loop)`),
     ...(healthGated.length ? ['', ...renderGateRefusalLines(healthGated.map((g) => ({ label: g.slug, resource: g.trigger, violations: g.violations })))] : []),
+    ...(ingredientGated.length ? ['', `Ingredient gate refused ${ingredientGated.length} item(s) (copy names an ingredient our products do not contain; left pending):`,
+      ...ingredientGated.map((g) => `  - ${g.slug} [${g.trigger}]: ${[...new Set((g.violations || []).map((v) => `${v.field}: "${v.match}"`))].join(', ')}`)] : []),
     ...(editHeld.length ? ['', `Edit gate held ${editHeld.length} page(s) (left pending, asked again next run):`] : []),
     ...editHeld.map((h) => `HELD      ${h.target || h.slug} [${h.trigger}] — ${h.reason}`),
     ...(failed.length ? [''] : []),
     ...failed.map((f) => `FAILED    ${f.slug} [${f.trigger}] — ${f.error}`),
   ];
   await notify({
-    subject: `Queue auto-apply: ${applied.length} applied, ${dismissed.length} dismissed${healthGated.length ? `, ${healthGated.length} health-claim refused` : ''}${editHeld.length ? `, ${editHeld.length} edit-gate held` : ''}${dryRun ? ' (dry run)' : ''}`,
+    subject: `Queue auto-apply: ${applied.length} applied, ${dismissed.length} dismissed${healthGated.length ? `, ${healthGated.length} health-claim refused` : ''}${ingredientGated.length ? `, ${ingredientGated.length} ingredient refused` : ''}${editHeld.length ? `, ${editHeld.length} edit-gate held` : ''}${dryRun ? ' (dry run)' : ''}`,
     body: lines.join('\n'),
     // ALWAYS 'success'. One item failing to apply is a FINDING (named in the body
     // above), not the agent breaking — "1 applied, 1 failed" is a working run.
