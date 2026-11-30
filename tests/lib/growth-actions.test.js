@@ -635,5 +635,8 @@ test('the distinctness reason names the words counted and says what to add', () 
   assert.match(why, /"natural"/);
   assert.match(why, /non-toxic, body, lotion/);
   assert.match(why, /at least two new descriptive words/);
-  assert.match(why, /for Dry, Sensitive Skin/);
+  assert.doesNotMatch(why, /Dry, Sensitive/);
+  assert.match(why, /true for this page/);
+  const none = distinctnessIgnoringRankingWords('', 'Natural', '', '', []).reasons.find((r) => /adds only/.test(r));
+  assert.ok(none && !/required words \(/.test(none), none);
 });
