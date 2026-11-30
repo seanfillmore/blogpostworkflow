@@ -5,6 +5,7 @@
  * lib/shopify.js and lib/post-kill.js throw at import time without OAuth
  * credentials, so they are imported lazily, only when a step needs them.
  */
+import { bundleLinkExclusions } from '../../lib/growth-link-opportunities.js';
 import {
   readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, readdirSync,
 } from 'node:fs';
@@ -457,7 +458,10 @@ export async function realDeps() {
       } catch { liveTargets = new Set(); linkTargets = []; /* no link targets this run */ }
       let competitors = [];
       try { competitors = JSON.parse(readFileSync(join(ROOT, 'config', 'competitors.json'), 'utf8')); } catch { competitors = []; }
+      let bundleExclusions = { excludedTargetHandles: [], ladders: [] };
+      try { bundleExclusions = bundleLinkExclusions(JSON.parse(readFileSync(join(ROOT, 'config', 'bundles.json'), 'utf8'))); } catch { /* none excluded */ }
       return {
+        ...bundleExclusions,
         // Collections/products/pages are also held by their own change-event history.
         mayEdit: (target, kind) => growthEditVerdict(target, kind),
         ctrProtected: ctrProtectedHandles(ROOT),

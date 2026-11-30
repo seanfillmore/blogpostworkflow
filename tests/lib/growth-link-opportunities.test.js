@@ -132,3 +132,46 @@ test('a source with no body and a target with the source path produce nothing', 
   assert.deepEqual(findLinkOpportunities({ sources: [src('a', null)], targets: [SOAP], competitors: [] }), []);
   assert.deepEqual(findLinkOpportunities({ sources: [], targets: [SOAP] }), []);
 });
+
+// ── bundle / pack exclusions ────────────────────────────────────────────────
+import { bundleLinkExclusions } from '../../lib/growth-link-opportunities.js';
+
+const CFG = {
+  bundles: [{ handle: 'sensitive-skin-starter-set' }],
+  ladders: [{ base: 'coconut-lotion', tiers: ['coconut-lotion', 'coconut-lotion-2-pack', 'coconut-lotion-4-pack'] }],
+};
+const LOTION_BODY = '<p>Try a coconut body lotion daily. Our coconut lotion 2 pack saves money too.</p><p>Padding text to make this longer for position.</p>';
+
+test('bundleLinkExclusions: bundle handles and non-base tiers excluded, base kept', () => {
+  const { excludedTargetHandles, ladders } = bundleLinkExclusions(CFG);
+  assert.deepEqual(excludedTargetHandles, ['coconut-lotion-2-pack', 'coconut-lotion-4-pack', 'sensitive-skin-starter-set']);
+  assert.equal(ladders.length, 1);
+});
+
+test('bundleLinkExclusions: missing or malformed config gives empties', () => {
+  for (const c of [null, undefined, {}, { bundles: 'x', ladders: [{ base: 'a' }] }]) {
+    assert.deepEqual(bundleLinkExclusions(c), { excludedTargetHandles: [], ladders: [] });
+  }
+});
+
+test('pack listings are never link targets', () => {
+  const pack = tgt('coconut-lotion-2-pack', 'Coconut Lotion 2 Pack');
+  const ex = bundleLinkExclusions(CFG);
+  const without = findLinkOpportunities({ sources: [src('a', LOTION_BODY)], targets: [pack] });
+  assert.ok(without.length > 0, 'precondition: pack would be linked');
+  assert.equal(findLinkOpportunities({ sources: [src('a', LOTION_BODY)], targets: [pack], ...ex }).length, 0);
+});
+
+test('base product is treated as linked when a source links one of its tiers', () => {
+  const ex = bundleLinkExclusions(CFG);
+  const base = tgt('coconut-lotion', 'Coconut Body Lotion');
+  const linkedPack = src('a', LOTION_BODY, { linked: ['/products/coconut-lotion-2-pack'] });
+  assert.equal(findLinkOpportunities({ sources: [linkedPack], targets: [base], ...ex }).length, 0);
+  assert.ok(findLinkOpportunities({ sources: [src('a', LOTION_BODY)], targets: [base], ...ex }).length > 0);
+});
+
+test('unrelated products are unaffected by exclusions', () => {
+  const ex = bundleLinkExclusions(CFG);
+  const body = '<p>A gentle foaming hand soap keeps them soft.</p><p>More text here to pad the article out a bit further.</p>';
+  assert.equal(findLinkOpportunities({ sources: [src('a', body, { linked: ['/products/coconut-lotion-2-pack'] })], targets: [SOAP], ...ex }).length, 1);
+});

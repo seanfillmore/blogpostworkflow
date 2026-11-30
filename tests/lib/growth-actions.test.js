@@ -483,7 +483,7 @@ test('distinctness ignores the ranking words and brand: the 2026-11-29 zero-outp
   assert.equal(good.ok, true, good.reasons.join('; '));
   const bad = distinctnessIgnoringRankingWords(orig, 'Body Lotion, Non-Toxic', 'Shop non-toxic lotion.', 'Coconut oil lotion.', keep);
   assert.equal(bad.ok, false);
-  assert.ok(bad.reasons.some((r) => /at least 2 required/.test(r)), bad.reasons.join('; '));
+  assert.ok(bad.reasons.some((r) => /add at least two new descriptive words/.test(r)), bad.reasons.join('; '));
 });
 
 test('with free words on both sides the paraphrase ceiling still applies', () => {
@@ -626,4 +626,14 @@ test('productNounTails and the context guard live in lib/growth-link-opportuniti
   assert.ok(!/const TAIL_BAD_START/.test(src));
   assert.ok(!/const BLOCK_END/.test(src));
   assert.match(src, /from '\.\/growth-link-opportunities\.js'/);
+});
+
+test('the distinctness reason names the words counted and says what to add', () => {
+  const d = distinctnessIgnoringRankingWords('Non-Toxic Body Lotion – Real Skin Care', 'Non-Toxic Body Lotion Natural', '', '', ['non-toxic', 'body', 'lotion']);
+  const why = d.reasons.find((r) => /adds only/.test(r));
+  assert.ok(why, d.reasons.join('; '));
+  assert.match(why, /"natural"/);
+  assert.match(why, /non-toxic, body, lotion/);
+  assert.match(why, /at least two new descriptive words/);
+  assert.match(why, /for Dry, Sensitive Skin/);
 });
