@@ -63,7 +63,7 @@ import { execFileSync } from 'node:child_process';
 import { listQueueItems, writeItem } from '../performance-engine/lib/queue.js';
 import { getContentPath, ROOT as POSTS_ROOT } from '../../lib/posts.js';
 import { loadClusterHold, corroboratedClassification, holdBanner } from '../../lib/cluster-hold.js';
-import { planRun, cooldownTargets, targetSlugFor, editKindForItem, MAX_APPLIES_PER_RUN, DECISION_LABELS } from '../../lib/queue-autoapply.js';
+import { planRun, cooldownTargets, targetSlugFor, editKindForItem, MAX_APPLIES_PER_RUN, DECISION_LABELS, ingredientGateStatus } from '../../lib/queue-autoapply.js';
 import {
   applyItem, findPostMeta, matchProductsForGap, editGateTargetFor, metafieldResourceFor, growthGateTarget, growthEditVerdict,
   resolveGrowthArticle, isGrowthBodyItem, GrowthIdentityError, PostEditGateError,
@@ -314,6 +314,9 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
   // CTR experiment pages at run time: a page can join a wave after its growth
   // item was built, and a rewrite there removes the control for the whole wave.
   const ctrProtected = ctrProtectedHandles(ROOT);
+  // A disarmed ingredient gate reads exactly like a clean run, so say so.
+  const ingredientGateOff = ingredientGateStatus();
+  if (ingredientGateOff) log(`  ⚠ ingredient gate is OFF this run: ${ingredientGateOff}`);
   const plan = planRun(items, { clusters, cooldown, productCounts, editGate, ctrProtected }, { cap });
   log(`  ${items.length} item(s) in the queue → ${plan.apply.length} to apply, ${plan.dismiss.length} to dismiss, ${plan.skip.length} left alone (cap ${cap}/run).\n`);
 
@@ -516,6 +519,7 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     gated,
     health_gated: healthGated,
     ingredient_gated: ingredientGated,
+    ingredient_gate_off: ingredientGateOff,
     edit_gate_held: editHeld,
     failed,
     skipped: plan.skip.map(({ item, reason }) => ({ slug: item?.slug || null, trigger: item?.trigger || item?.type || null, reason })),
@@ -552,6 +556,7 @@ export async function run({ dryRun = true, cap = MAX_APPLIES_PER_RUN, log = cons
     ...dismissed.map((d) => `DISMISSED ${d.slug} [${d.trigger}] — ${d.reason}`),
     ...gated.map((g) => `GATED     ${g.slug} [${g.trigger}] — ${g.reason} (${g.repair_attempts} repair attempts; stays pending for the repair loop)`),
     ...(healthGated.length ? ['', ...renderGateRefusalLines(healthGated.map((g) => ({ label: g.slug, resource: g.trigger, violations: g.violations })))] : []),
+    ...(ingredientGateOff ? ['', `⚠ Ingredient gate is OFF this run: ${ingredientGateOff}. Stored copy was not checked for ingredients.`] : []),
     ...(ingredientGated.length ? ['', `Ingredient gate refused ${ingredientGated.length} item(s) (copy names an ingredient our products do not contain; left pending):`,
       ...ingredientGated.map((g) => `  - ${g.slug} [${g.trigger}]: ${[...new Set((g.violations || []).map((v) => `${v.field}: "${v.match}"`))].join(', ')}`)] : []),
     ...(editHeld.length ? ['', `Edit gate held ${editHeld.length} page(s) (left pending, asked again next run):`] : []),

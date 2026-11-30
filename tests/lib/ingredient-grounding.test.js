@@ -103,3 +103,28 @@ test('lotion collection BODIES ground on lotion + cream; SERP copy stays lotion-
 test('a document reference is not an ingredient claim', () => {
   assert.deepEqual(ingredientProblems({ body: 'Our vanilla lotion roundup covers the best picks.' }, { handle: 'vegan-body-lotion', config: cfg, scoped: ['body'] }), []);
 });
+
+test('a hyphenated negation is an absence statement: "No-Glycerin", "no-glycerin toothpaste", "glycerin-free"', () => {
+  const ctx = { handle: 'coconut-oil-toothpaste', config: cfg };
+  for (const t of ['No-Glycerin Toothpaste', 'no-glycerin toothpaste', 'glycerin-free toothpaste']) {
+    assert.deepEqual(ingredientProblems({ title: t }, ctx), [], t);
+  }
+  assert.deepEqual(ingredientProblems({ title: 'Toothpaste with glycerin' }, ctx), [{ field: 'title', term: 'glycerin' }]);
+});
+
+test('scoped bodies: an owned heading carries to the list items under it, until the next heading', () => {
+  const ctx = { handle: 'non-toxic-body-lotion', title: 'Non-Toxic Body Lotion', config: cfg, scoped: ['body'] };
+  assert.deepEqual(ingredientProblems({ body: '<h2>Why our lotion</h2><ul><li>Shea butter for softness</li></ul>' }, ctx), [{ field: 'body', term: 'shea butter' }]);
+  // The next, unowned heading ends that scope.
+  assert.deepEqual(ingredientProblems({ body: '<h2>Why our lotion</h2><ul><li>Jojoba</li></ul><h2>What to look for</h2><ul><li>Shea butter is common</li></ul>' }, ctx), []);
+  // A heading without a product noun ("Why choose us") does not carry.
+  assert.deepEqual(ingredientProblems({ body: '<h2>Why choose us</h2><p>Shea butter is common in lotions.</p>' }, ctx), []);
+});
+
+test('scoped bodies: a sentence with an implicit product subject is owned', () => {
+  const ctx = { handle: 'non-toxic-body-lotion', config: cfg, scoped: ['body'] };
+  assert.deepEqual(ingredientProblems({ body: '<p>Made with shea butter and aloe.</p>' }, ctx), [{ field: 'body', term: 'shea butter' }, { field: 'body', term: 'aloe' }]);
+  for (const lead of ['Contains', 'Formulated with', 'Infused with', 'Featuring']) {
+    assert.deepEqual(ingredientProblems({ body: `<p>${lead} aloe vera.</p>` }, ctx), [{ field: 'body', term: 'aloe vera' }], lead);
+  }
+});

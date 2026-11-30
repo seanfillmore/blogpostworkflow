@@ -64,3 +64,26 @@ test('a collection-gap body: category talk passes, a claim about our products is
 test('blog refresh items are out of scope (editorial)', () => {
   assert.equal(ingredientViolationsForItem({ trigger: 'quick-win', proposed_meta: { seo_description: 'shea butter' } }), null);
 });
+
+test('an unreadable config/ingredients.json disarms the gate instead of throwing the run, and says why', async () => {
+  const { ingredientGateStatus } = await import('../../lib/queue-autoapply.js');
+  const broken = () => { throw new SyntaxError('Unexpected token'); };
+  const item = pageMeta('Lotion with shea butter.');
+  assert.doesNotThrow(() => decide(item, { loadIngredientConfig: broken }));
+  assert.equal(decide(item, { loadIngredientConfig: broken }).gate, undefined);
+  assert.equal(ingredientViolationsForItem(item, { loadConfig: broken }), null);
+  assert.match(ingredientGateStatus(broken), /could not be read.*Unexpected token/);
+  assert.equal(ingredientGateStatus(), null);
+});
+
+test('growth-serp family comes from original_title_tag; product-title-rewrite keys on slug', () => {
+  // Handle names no family; the original title tag says lotion, so peppermint is refused
+  // (all-family grounding would have allowed it via toothpaste).
+  const item = {
+    slug: 'growth-serp-x', trigger: 'growth-serp', target_handle: 'non-toxic-picks', status: 'pending',
+    proposed_meta: { seo_title: 'Peppermint picks', seo_description: 'x', original_title_tag: 'Body Lotion' },
+  };
+  assert.deepEqual(ingredientViolationsForItem(item).map((v) => v.match), ['peppermint']);
+  const title = { slug: 'coconut-lotion', trigger: 'product-title-rewrite', proposed_title: { new_title: 'Coconut Lotion with Peppermint', handle: 'coconut-oil-toothpaste' } };
+  assert.deepEqual(ingredientViolationsForItem(title).map((v) => v.match), ['peppermint']);
+});

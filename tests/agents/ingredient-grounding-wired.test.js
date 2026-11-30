@@ -78,3 +78,9 @@ test('queue: write-site refusal and planner skip are both wired', () => {
   assert.ok(gateAt > 0 && gateAt < cooldownAt, 'the ingredient gate runs before the cooldown/cap checks');
   for (const m of plan.matchAll(/\{\s*action:\s*'(\w+)',\s*gate:\s*'ingredient-grounding'/g)) assert.equal(m[1], 'skip');
 });
+
+test('queue-autoapply surfaces a disarmed ingredient gate in the digest', () => {
+  const src = read('agents/queue-autoapply/index.js');
+  assert.match(src, /const ingredientGateOff = ingredientGateStatus\(\);/);
+  assert.match(src, /Ingredient gate is OFF this run/);
+});
