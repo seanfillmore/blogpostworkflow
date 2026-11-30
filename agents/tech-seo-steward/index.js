@@ -50,6 +50,7 @@ import { ctrProtectedHandles } from '../../lib/ctr-protected.js';
 import { isDirectRun } from '../../lib/is-direct-run.js';
 import { mayEditLivePost, recordMaterialEdit } from '../../lib/post-edit-gate.js';
 import { gateGeneratedCopy } from '../../lib/seo-copy-gate-loop.js';
+import { ingredientGroundingCheck, ingredientGroundingRule } from '../../lib/ingredient-grounding.js';
 import { SEO_COPY_COMPLIANCE_RULE, EDITORIAL_SURFACE, COMMERCIAL_SURFACE } from '../../lib/seo-copy-health-gate.js';
 import { SEO_COPY_LENGTH_RULE } from '../../lib/seo-copy-length.js';
 import { stripEmDashes, isEchoedDescription } from '../../lib/serp-copy.js';
@@ -378,6 +379,12 @@ async function rewriteDescriptions({ pages, inventory, client, report }) {
 
     const source = `${res.title}\n${p.metaDescription}\n${plainText(res.body || p.text).slice(0, 2500)}`;
     const surface = res.resource === 'articles' ? EDITORIAL_SURFACE : COMMERCIAL_SURFACE;
+    // Products, collections and pages speak for our products: any ingredient
+    // they name must be one config/ingredients.json carries (the page text
+    // itself can be wrong; see lib/ingredient-grounding.js). Articles are
+    // editorial and out of scope.
+    const commercial = res.resource !== 'articles';
+    const ingredientCheck = commercial ? ingredientGroundingCheck({ handle: res.handle, title: res.title }) : null;
     const prompt = (constraint) => [
       `Write the meta description (the search-result snippet) for this ${res.resource.slice(0, -1)} on realskincare.com.`,
       'Lead with what the searcher gets, keep the main topic words from the title, end with a reason to click. Plain sentences, no em dashes, no quotes, no emoji.',
@@ -385,6 +392,7 @@ async function rewriteDescriptions({ pages, inventory, client, report }) {
       `Target 130 to 155 characters.`,
       SEO_COPY_LENGTH_RULE,
       SEO_COPY_COMPLIANCE_RULE,
+      commercial ? ingredientGroundingRule({ handle: res.handle, title: res.title }) : '',
       '',
       `Title: ${res.title}`,
       `Current description (too long, ${[...p.metaDescription].length} characters): ${p.metaDescription}`,
@@ -395,11 +403,11 @@ async function rewriteDescriptions({ pages, inventory, client, report }) {
     try {
       const gated = await gateGeneratedCopy(
         (constraint) => ask(client, prompt(constraint), 300),
-        { extract: (t) => ({ meta: stripEmDashes(String(t || '').replace(/^["']|["']$/g, '').trim(), { kind: 'meta' }) }), required: ['meta'], lengths: { meta: 'description' }, surface },
+        { extract: (t) => ({ meta: stripEmDashes(String(t || '').replace(/^["']|["']$/g, '').trim(), { kind: 'meta' }) }), required: ['meta'], lengths: { meta: 'description' }, surface, extraChecks: [ingredientCheck] },
       );
       const text = stripEmDashes(String(gated.proposed || '').replace(/^["']|["']$/g, '').trim(), { kind: 'meta' });
       const problems = !gated.ok
-        ? ['health gate: ' + (gated.violations || []).map((b) => b.match).join(', ')]
+        ? [`${(gated.violations || []).some((v) => v.category === 'ungrounded-ingredient') ? 'copy gate' : 'health gate'}: ` + (gated.violations || []).map((b) => b.match).join(', ')]
         : isEchoedDescription(text, p.metaDescription) ? ['model returned the current description'] : descriptionProblems(text, source);
       if (problems.length) { out.failed.push({ path: p.path, why: problems.join('; ') }); continue; }
       if (APPLY) {

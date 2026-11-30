@@ -7,7 +7,7 @@ const probs = (d) => checkFixDiff(d).problems;
 const withFile = (line) => ({ ...good, numstat: good.numstat + '\n' + line });
 
 test('good diff passes', () => assert.deepEqual(checkFixDiff(good), { ok: true, problems: [] }));
-test('exports lists', () => { assert.ok(FORBIDDEN_PATHS.length >= 4); assert.equal(GATE_FILES.length, 7); });
+test('exports lists', () => { assert.ok(FORBIDDEN_PATHS.length >= 4); assert.equal(GATE_FILES.length, 8); });
 
 test('forbidden paths', () => {
   for (const p of ['data/x.json', '.env', '.env.local', 'theme/a.liquid', 'config/site.json', 'scripts/setup-cron.sh']) {
