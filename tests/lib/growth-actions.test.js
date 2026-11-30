@@ -342,7 +342,7 @@ test('the 2026-11-29 dry-run copy is refused: dropped ranking words and invented
   // The first prompt states both rules up front.
   const first = client.calls[0].messages[0].content;
   assert.match(first, /Keep these ranking words in the title, in any order: non-toxic, body, lotion/);
-  assert.match(first, /Name only ingredients that appear in the page text or this list: organic virgin coconut oil, organic jojoba, organic beeswax/);
+  assert.match(first, /Name only ingredients from this list \(the page text may be wrong about ingredients\): organic virgin coconut oil, organic jojoba, organic beeswax/);
 });
 
 test('copy naming coconut oil and keeping the ranking words passes', async () => {
@@ -639,4 +639,21 @@ test('the distinctness reason names the words counted and says what to add', () 
   assert.match(why, /true for this page/);
   const none = distinctnessIgnoringRankingWords('', 'Natural', '', '', []).reasons.find((r) => /adds only/.test(r));
   assert.ok(none && !/required words \(/.test(none), none);
+});
+
+test('a page body naming shea and aloe does not ground copy: only config does', async () => {
+  const bad = { seo_title: 'Non-Toxic Body Lotion', seo_description: 'Non-toxic body lotion with shea butter and aloe. Plant-based, paraben-free formulas that leave skin soft, smooth and comfortably hydrated all day.' };
+  const ctx = { ...collCtx, bodyHtml: '<p>Plant-based ingredients like shea butter, coconut oil, and aloe vera.</p>' };
+  const client = fakeClient(bad, bad);
+  const out = await makeSerpCopyGenerator({ client, ingredientConfig: LOTION_CFG })(page('non-toxic-body-lotion', 'collection'), serpRec('non-toxic-body-lotion', 'collection'), ctx);
+  assert.match(out.error || '', /ungrounded-ingredient/);
+  assert.match(client.calls[1].messages[0].content, /"shea butter"/);
+  assert.match(client.calls[1].messages[0].content, /"aloe"/);
+});
+
+test('copy naming coconut oil and jojoba passes even with a wrong body', async () => {
+  const good = { seo_title: 'Non-Toxic Body Lotion (Fragrance-Free)', seo_description: 'Coconut oil and jojoba body lotion for dry skin, made without synthetic fragrance.' };
+  const ctx = { ...collCtx, bodyHtml: '<p>Contains shea butter and aloe vera.</p>' };
+  const out = await makeSerpCopyGenerator({ client: fakeClient(good), ingredientConfig: LOTION_CFG })(page('non-toxic-body-lotion', 'collection'), serpRec('non-toxic-body-lotion', 'collection'), ctx);
+  assert.equal(out.error, undefined);
 });
