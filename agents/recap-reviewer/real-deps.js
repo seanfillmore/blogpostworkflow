@@ -125,6 +125,26 @@ export async function performSerpRevert(entry, s) {
   return { reverted: true };
 }
 
+/**
+ * Link-opportunity scoring signals from the growth inputs: the paths
+ * seo-impact lists as not converting (sessions, $0 revenue), and each
+ * cluster's efficiency rank. Missing inputs give empty signals.
+ */
+export function growthSignals(inputs) {
+  const notConverting = new Set();
+  for (const r of inputs?.seo_impact?.not_converting || []) {
+    for (const f of ['page', 'url', 'path']) {
+      const p = typeof r?.[f] === 'string' ? pageFromUrl(r[f]) : null;
+      if (p) { notConverting.add(p.path); break; }
+    }
+  }
+  const clusterRank = {};
+  for (const c of inputs?.cluster_efficiency?.ranking || []) {
+    if (c && typeof c.cluster === 'string' && Number.isFinite(c.rank)) clusterRank[c.cluster] = c.rank;
+  }
+  return { notConverting, clusterRank };
+}
+
 /** Stamp a growth queue item reverted (the ledger undid it), in queueDir. */
 export function markQueueItemRevertedIn(queueDir, slug, reason, now = new Date()) {
   const p = join(queueDir, `${slug}.json`);
@@ -414,20 +434,29 @@ export async function realDeps() {
     revertSerp: async (entry) => performSerpRevert(entry, await shopify()),
     // Called by the growth step only with --apply.
     markQueueItemReverted: async (slug, reason) => markQueueItemRevertedIn(QUEUE_DIR, slug, reason),
-    async growthFacts() {
+    async growthFacts(inputs) {
       const hold = loadClusterHold({ root: ROOT });
       let liveTargets = new Set();
+      // The same two read-only list calls, carrying titles for link opportunities.
+      let linkTargets = [];
       try {
         const s = await shopify();
         const now = Date.now();
         const live = (p) => p && Date.parse(p) <= now;
+        const add = (resourceType, r) => {
+          const path = `/${resourceType === 'product' ? 'products' : 'collections'}/${r.handle}`;
+          liveTargets.add(path);
+          linkTargets.push({ handle: r.handle, path, url: `${ORIGIN}${path}`, title: r.title || '', resourceType });
+        };
         for (const c of [...await s.getCustomCollections({ limit: 250 }), ...await s.getSmartCollections({ limit: 250 })]) {
-          if (live(c.published_at)) liveTargets.add(`/collections/${c.handle}`);
+          if (live(c.published_at)) add('collection', c);
         }
         for (const p of await s.getProducts({ limit: 250 })) {
-          if (p.status === 'active' && live(p.published_at)) liveTargets.add(`/products/${p.handle}`);
+          if (p.status === 'active' && live(p.published_at)) add('product', p);
         }
-      } catch { liveTargets = new Set(); /* no link targets this run */ }
+      } catch { liveTargets = new Set(); linkTargets = []; /* no link targets this run */ }
+      let competitors = [];
+      try { competitors = JSON.parse(readFileSync(join(ROOT, 'config', 'competitors.json'), 'utf8')); } catch { competitors = []; }
       return {
         // Collections/products/pages are also held by their own change-event history.
         mayEdit: (target, kind) => growthEditVerdict(target, kind),
@@ -450,6 +479,18 @@ export async function realDeps() {
           } catch { return new Set(); }
         },
         liveTargets,
+        // Link opportunities read the local mirror (cheap, no network); the
+        // link itself is still built against the LIVE body.
+        linkSourceBody: (handle) => {
+          try {
+            const slug = resolveArticleHandle(handle);
+            const p = slug ? getContentPath(slug) : null;
+            return p && existsSync(p) ? readFileSync(p, 'utf8') : null;
+          } catch { return null; }
+        },
+        linkTargets,
+        competitors: Array.isArray(competitors) ? competitors : [],
+        signals: growthSignals(inputs),
       };
     },
     growthItemDeps() {
