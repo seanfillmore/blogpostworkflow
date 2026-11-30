@@ -150,3 +150,37 @@ test('link sources carry what they already link; unknown or throwing -> empty', 
   assert.deepEqual(r.link.sources.map((s) => [s.handle, s.linked]), [['a', ['/products/coconut-lotion']], ['b', []], ['c', []]]);
   assert.equal(r.link.targets[0].linked, undefined);
 });
+
+// ---- link opportunities ----
+const SITE_URL = 'https://www.realskincare.com';
+const soapTarget = { handle: 'organic-foaming-hand-soap', path: '/products/organic-foaming-hand-soap', url: `${SITE_URL}/products/organic-foaming-hand-soap`, title: 'Organic Foaming Hand Soap', resourceType: 'product' };
+
+test('link.opportunities is empty unless linkSourceBody and linkTargets are supplied', () => {
+  const c = buildCandidates(inputs(art('dry-hands')), facts());
+  assert.deepEqual(c.link.opportunities, []);
+});
+
+test('link.opportunities finds real spots in the link sources\' bodies', () => {
+  const c = buildCandidates(inputs(art('dry-hands')), facts({
+    linkSourceBody: (h) => (h === 'dry-hands' ? '<p>A gentle foaming hand soap keeps hands soft.</p>' : null),
+    linkTargets: [soapTarget, { ...soapTarget, handle: 'all-products', path: '/collections/all-products', url: `${SITE_URL}/collections/all-products`, title: 'All Products', resourceType: 'collection' }],
+    competitors: [],
+  }));
+  assert.equal(c.link.opportunities.length, 1);
+  const o = c.link.opportunities[0];
+  assert.equal(o.n, 1);
+  assert.equal(o.source.path, '/blogs/news/dry-hands');
+  assert.equal(o.target.path, '/products/organic-foaming-hand-soap');
+});
+
+test('link.opportunities skip targets in a held cluster or with an open recommendation; a throwing body is none', () => {
+  const body = () => '<p>A gentle foaming hand soap keeps hands soft.</p>';
+  const held = buildCandidates(inputs(art('dry-hands')), facts({
+    linkSourceBody: body, linkTargets: [soapTarget], clusterOf: (t) => (/soap/.test(t) ? 'soap' : null), heldClusters: new Set(['soap']),
+  }));
+  assert.deepEqual(held.link.opportunities, []);
+  const open = buildCandidates(inputs(art('dry-hands')), facts({ linkSourceBody: body, linkTargets: [soapTarget], open: new Set(['organic-foaming-hand-soap']) }));
+  assert.deepEqual(open.link.opportunities, []);
+  const boom = buildCandidates(inputs(art('dry-hands')), facts({ linkSourceBody: () => { throw new Error('x'); }, linkTargets: [soapTarget] }));
+  assert.deepEqual(boom.link.opportunities, []);
+});
