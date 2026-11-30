@@ -164,7 +164,11 @@ test('commercial cvr reason says why', () => {
 const cands = {
   serp: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }, { n: 2, handle: 'b', path: '/blogs/news/b', url: 'u/b', resourceType: 'article' }],
   buyBox: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }],
-  link: { sources: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }], targets: [{ n: 1, handle: 'lotion', path: '/products/lotion', url: 'u/l', resourceType: 'product' }] },
+  link: {
+    sources: [{ n: 1, handle: 'a', path: '/blogs/news/a', url: 'u/a', resourceType: 'article' }],
+    targets: [],
+    opportunities: [{ n: 1, source: { handle: 'a', path: '/blogs/news/a', url: 'u/a' }, target: { handle: 'lotion', path: '/products/lotion', url: 'u/l', title: 'Coconut Body Lotion', resourceType: 'product' }, anchor: 'coconut body lotion', sentence: 'A coconut body lotion helps dry skin.', position: 0.2, score: 3 }],
+  },
 };
 const typed = (over) => ({ ...good('Rewrite the title'), action: 'serp-copy', candidate: 1, ...over });
 const T = JSON.stringify(inputs);
@@ -182,14 +186,15 @@ test('same page used twice in one reply: second is the problem', () => {
   assert.ok(p.some((x) => /already used/.test(x)));
 });
 
-test('ask needs no candidate; unknown action fails; internal-link checks target and anchor', () => {
+test('ask needs no candidate; unknown action fails; internal-link checks the opportunity number', () => {
   assert.deepEqual(growthRecProblems(good('Review the ad budget'), T, inputs, cands), []);
   assert.ok(growthRecProblems({ ...good('x'), action: 'launch' }, T, inputs, cands).some((x) => /unknown action/.test(x)));
-  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
+  const link = { ...good('Add a link'), action: 'internal-link', opportunity: 1 };
   assert.deepEqual(growthRecProblems(link, T, inputs, cands), []);
-  assert.ok(growthRecProblems({ ...link, target: 5 }, T, inputs, cands).some((x) => /target 5/.test(x)));
-  assert.ok(growthRecProblems({ ...link, anchor: '' }, T, inputs, cands).length);
-  assert.ok(growthRecProblems({ ...link, anchor: 'one two three four five six seven' }, T, inputs, cands).some((x) => /anchor/.test(x)));
+  assert.ok(growthRecProblems({ ...link, opportunity: 5 }, T, inputs, cands).some((x) => /opportunity 5/.test(x)));
+  assert.ok(growthRecProblems({ ...good('x'), action: 'internal-link' }, T, inputs, cands).some((x) => /opportunity undefined/.test(x)));
+  // The old candidate/target/anchor shape is no longer accepted.
+  assert.ok(growthRecProblems({ ...good('x'), action: 'internal-link', candidate: 1, target: 1, anchor: 'lotion' }, T, inputs, cands).length);
 });
 
 test('status is derived and pages are attached; model status ignored', async () => {
@@ -251,26 +256,41 @@ test('a rec dropped for another problem does not reserve its page', () => {
   assert.deepEqual(growthRecProblems(typed(), T, inputs, cands, used), []);
 });
 
-test('internal-link through generateGrowthRecs returns targetPage', async () => {
-  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
+test('internal-link through generateGrowthRecs maps the opportunity to page, targetPage and anchor', async () => {
+  const link = { ...good('Add a link'), action: 'internal-link', opportunity: 1, candidate: 7, target: 9, anchor: 'made up words' };
   const r = await generateGrowthRecs({ inputs, candidates: cands, client: fake([link, good('B')]) });
-  assert.equal(r.recs[0].page.path, '/blogs/news/a');
-  assert.equal(r.recs[0].targetPage.path, '/products/lotion');
+  const rec = r.recs[0];
+  assert.equal(rec.page.path, '/blogs/news/a');
+  assert.equal(rec.page.n, 1);
+  assert.equal(rec.targetPage.path, '/products/lotion');
+  assert.equal(rec.targetPage.title, 'Coconut Body Lotion');
+  assert.equal(rec.anchor, 'coconut body lotion');
+  assert.equal(rec.opportunity, 1);
+  assert.equal(rec.opportunity_sentence, 'A coconut body lotion helps dry skin.');
+  assert.equal(rec.candidate, undefined);
+  assert.equal(rec.target, undefined);
 });
 
-test('internal-link to a target the source already links is a problem naming both paths', () => {
-  const linkedCands = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/products/lotion'] }] } };
-  const link = { ...good('Add a link'), action: 'internal-link', candidate: 1, target: 1, anchor: 'natural lotion' };
-  const p = growthRecProblems(link, T, inputs, linkedCands);
-  assert.ok(p.some((x) => /already links to \/products\/lotion/.test(x) && /\/blogs\/news\/a/.test(x)), p.join('; '));
-  // A source that links elsewhere is fine.
-  const other = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/collections/soap'] }] } };
-  assert.deepEqual(growthRecProblems(link, T, inputs, other), []);
+test('a second rec on the same opportunity page is a problem', () => {
+  const used = new Set();
+  const link = { ...good('Add a link'), action: 'internal-link', opportunity: 1 };
+  assert.deepEqual(growthRecProblems(link, T, inputs, cands, used), []);
+  assert.ok(growthRecProblems(typed({ action: 'buy-box' }), T, inputs, cands, used).some((x) => /already used/.test(x)));
 });
 
-test('the prompt shows what each link source already links', async () => {
-  const linkedCands = { ...cands, link: { ...cands.link, sources: [{ ...cands.link.sources[0], linked: ['/collections/soap', '/products/lotion'] }] } };
+test('the prompt renders opportunities, not separate sources and targets', async () => {
   const c = fake([good('A'), good('B')]);
-  await generateGrowthRecs({ inputs, candidates: linkedCands, client: c });
-  assert.match(c.calls[0].messages[0].content, /1\. \/blogs\/news\/a\n {3}already links: \/collections\/soap, \/products\/lotion/);
+  await generateGrowthRecs({ inputs, candidates: cands, client: c });
+  const msg = c.calls[0].messages[0].content;
+  assert.match(msg, /1\. a \u2192 Coconut Body Lotion \(product\), words "coconut body lotion", "A coconut body lotion helps dry skin\."/);
+  assert.ok(!/internal-link sources list/.test(msg));
+  assert.ok(!/internal-link targets list/.test(msg));
+});
+
+test('with no opportunities the prompt forbids internal-link', async () => {
+  const none = { ...cands, link: { ...cands.link, opportunities: [] } };
+  const c = fake([{ ...good('Add a link'), action: 'internal-link', opportunity: 1 }, good('A'), good('B')]);
+  const r = await generateGrowthRecs({ inputs, candidates: none, client: c });
+  assert.match(c.calls[0].messages[0].content, /internal-link opportunities: \(empty\)[^\n]*may not use internal-link/);
+  assert.ok(r.recs.every((x) => x.action !== 'internal-link'));
 });

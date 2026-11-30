@@ -885,7 +885,7 @@ test('residual 3: a warning that classifies as code never claims the fix session
 
 test('growth loop files are protected guard files', async () => {
   const { GUARD_FILES, checkFixDiff } = await import('../../lib/fix-diff-rules.js');
-  for (const f of ['lib/growth-ledger.js', 'lib/growth-candidates.js', 'lib/growth-actions.js']) {
+  for (const f of ['lib/growth-ledger.js', 'lib/growth-candidates.js', 'lib/growth-actions.js', 'lib/growth-link-opportunities.js']) {
     assert.ok(GUARD_FILES.includes(f), f);
     const r = checkFixDiff({ numstat: `1\t1\t${f}\n`, patch: '' });
     assert.ok(JSON.stringify(r).includes('protected guard file'), f);

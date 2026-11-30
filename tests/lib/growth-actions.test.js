@@ -595,3 +595,35 @@ test('a sentence-initial capital word does not block a generic fallback', () => 
   const after = '<p>Ok. Gentle <a href="/x" title="x">hand soap</a> works.</p>';
   assert.equal(genericAnchorContextProblem(before, after, []), null);
 });
+
+// ---- link opportunities (lib/growth-link-opportunities.js) ----
+const oppRec = (over = {}) => ({
+  ...linkRec('post', 'foaming hand soap'),
+  targetPage: { ...page('organic-foaming-hand-soap', 'product'), title: 'Organic Foaming Hand Soap' },
+  opportunity: 1, opportunity_sentence: 'A gentle foaming hand soap keeps hands soft.',
+  ...over,
+});
+
+test('a link item is built from the opportunity anchor against the live body and records the sentence', async () => {
+  const deps = makeDeps({ liveBody: async () => ({ html: '<p>A gentle foaming hand soap keeps hands soft.</p>', articleId: 11, blogId: 22 }) });
+  const r = await buildGrowthItems([oppRec()], deps, NOW);
+  assert.equal(r.items.length, 1, r.downgraded[0]?.reason);
+  const item = r.items[0];
+  assert.equal(item.anchor_used, 'foaming hand soap');
+  assert.equal(item.opportunity_sentence, 'A gentle foaming hand soap keeps hands soft.');
+  assert.match(readFileSync(item.refreshed_html_path, 'utf8'), /<a href="https:\/\/www\.realskincare\.com\/products\/organic-foaming-hand-soap" title="Organic Foaming Hand Soap">foaming hand soap<\/a>/);
+});
+
+test('an opportunity anchor that now sits in a competitor sentence on the live body is refused', async () => {
+  const deps = makeDeps({ liveBody: async () => ({ html: '<p>Native also sells a foaming hand soap.</p>', articleId: 11, blogId: 22 }) });
+  const r = await buildGrowthItems([oppRec()], deps, NOW);
+  assert.equal(r.items.length, 0);
+  assert.match(r.downgraded[0].reason, /no safe prose occurrence/);
+});
+
+test('productNounTails and the context guard live in lib/growth-link-opportunities.js (one copy)', async () => {
+  const src = readFileSync(new URL('../../lib/growth-actions.js', import.meta.url), 'utf8');
+  assert.ok(!/const TAIL_BAD_START/.test(src));
+  assert.ok(!/const BLOCK_END/.test(src));
+  assert.match(src, /from '\.\/growth-link-opportunities\.js'/);
+});

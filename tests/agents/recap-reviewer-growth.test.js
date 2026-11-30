@@ -221,6 +221,36 @@ test('held entries are reported in ledger.held with their reason', async () => {
   assert.deepEqual(r.growth.ledger.held, [{ handle: 'h', action: 'buy-box', status_reason: 'health gate' }]);
 });
 
+test('an internal-link rec picked by opportunity number ends as a queued growth-link item', async () => {
+  const { generateGrowthRecs } = await import('../../lib/growth-recs.js');
+  const BODY = '<p>Washing often dries hands. A gentle foaming hand soap keeps them soft.</p>';
+  const SOAP = { handle: 'organic-foaming-hand-soap', path: '/products/organic-foaming-hand-soap', url: 'https://www.realskincare.com/products/organic-foaming-hand-soap', title: 'Organic Foaming Hand Soap', resourceType: 'product' };
+  const linkRec = { action: 'internal-link', opportunity: 1, move: 'Link the hand soap mention to the product', evidence: 'The page has 4,200 impressions.', dollars_low: 10, dollars_high: 40 };
+  const client = { messages: { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify([linkRec, { ...askRec(), dollars_low: 1, dollars_high: 2 }]) }] }) } };
+  const base = fakeDeps();
+  const deps = fakeDeps({
+    gatherGrowthInputs: async () => ({ quick_wins: { top: [{ slug: 'best-lotion' }] }, seo_impact: { totals: { clicks: 4200 } }, missing: [] }),
+    growthFacts: async () => ({
+      mayEdit: () => ({ allowed: true }), hasBuyBox: () => true, hasLocalPost: () => true,
+      linkSourceBody: () => BODY, linkTargets: [SOAP], competitors: [],
+    }),
+    generateGrowthRecs: async (inputs, candidates) => {
+      deps.calls.push(['generateGrowthRecs', inputs, candidates]);
+      return generateGrowthRecs({ inputs, candidates, client });
+    },
+    growthItemDeps: () => ({ ...base.growthItemDeps(), queueDir: deps.queueDir, refreshDir: deps.queueDir,
+      writeFile: (p, t) => { deps.written.push(p); writeFileSync(p, t); },
+      liveBody: async () => ({ html: BODY, articleId: 11, blogId: 22 }) }),
+  });
+  const r = await runReview(deps, { apply: true, now: MORNING });
+  assert.ok(queueFiles(deps).includes('growth-link-best-lotion-20261129.json'), JSON.stringify(r.growth));
+  const item = JSON.parse(readFileSync(join(deps.queueDir, 'growth-link-best-lotion-20261129.json'), 'utf8'));
+  assert.equal(item.trigger, 'growth-link');
+  assert.equal(item.anchor_used.toLowerCase(), 'foaming hand soap');
+  assert.match(item.opportunity_sentence, /foaming hand soap keeps them soft/);
+  assert.deepEqual(r.growth.queued.map((q) => q.action), ['internal-link']);
+});
+
 // ── real-deps: safe revert (I5), queue mark (minor d), non-article cooldown (I4) ──
 
 import { performSerpRevert, markQueueItemRevertedIn, lookupTargetTitle } from '../../agents/recap-reviewer/real-deps.js';
@@ -275,4 +305,20 @@ test('lookupTargetTitle is best effort: a Shopify error returns null', async () 
   assert.equal(await lookupTargetTitle({ handle: 'coconut-lotion', resourceType: 'product' }, s, boom), null);
   const ok = async () => ({ getProducts: async () => [{ handle: 'coconut-lotion-2', title: 'Wrong' }, { handle: 'coconut-lotion', title: 'Coconut Lotion' }] });
   assert.equal(await lookupTargetTitle({ handle: 'coconut-lotion', resourceType: 'product' }, ok, boom), 'Coconut Lotion');
+});
+
+test('growthSignals: not-converting paths and cluster ranks from the inputs', async () => {
+  const { growthSignals } = await import('../../agents/recap-reviewer/real-deps.js');
+  const s = growthSignals({
+    seo_impact: { not_converting: [{ path: '/blogs/news/a' }, { page: 'https://www.realskincare.com/blogs/news/b?x=1' }, { foo: 1 }] },
+    cluster_efficiency: { ranking: [{ rank: 1, cluster: 'lotion' }, { rank: 2, cluster: 'soap' }] },
+  });
+  assert.deepEqual([...s.notConverting], ['/blogs/news/a', '/blogs/news/b']);
+  assert.deepEqual(s.clusterRank, { lotion: 1, soap: 2 });
+  assert.deepEqual(growthSignals(undefined), { notConverting: new Set(), clusterRank: {} });
+});
+
+test('real growthFacts supplies the link-opportunity facts', () => {
+  const src = readFileSync(new URL('../../agents/recap-reviewer/real-deps.js', import.meta.url), 'utf8');
+  for (const k of ['linkSourceBody:', 'linkTargets,', 'competitors:', 'signals: growthSignals(inputs)']) assert.ok(src.includes(k), k);
 });
