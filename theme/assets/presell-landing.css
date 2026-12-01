@@ -172,11 +172,17 @@
 .pl-tier-unit { font-size: 1.3rem; color: var(--ps-muted); white-space: nowrap; }
 .pl-form .presell-button { margin-top: 4px; }
 
-/* The new Klaviyo "mystery offer" teaser: hidden on these paid-traffic pages
-   like the popup and flyout are (presell.css). Invisible, never display:none. */
-div[role="dialog"][aria-label="TEASER Form"],
-.needsclick.kl-teaser-VcMJJb,
-[class*="kl-teaser"] {
+/* The Klaviyo "mystery offer" form (2026-12): its dialog is labelled
+   "Real Skin Care mystery offer sign-up", not "POPUP Form", so presell.css's
+   label match misses it. Match it by Klaviyo's own data-testid instead, and its
+   teaser by class. presell-buy.js still closes the popup through Klaviyo's close
+   button; this only stops a flash before that. Invisible, never display:none
+   (Klaviyo ignores its close button on an undisplayed dialog). Children are
+   covered too: a child can set visibility back to visible. */
+div[role="dialog"]:has([data-testid="POPUP"]),
+div[role="dialog"]:has([data-testid="FLYOUT"]),
+[class*="kl-teaser"],
+[class*="kl-teaser"] * {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
