@@ -228,25 +228,12 @@ test('"Verified buyer" prints only on a review flagged verified', () => {
   assert.equal((markup.match(/Verified buyer/g) || []).length, 1);
 });
 
-test('no third-party scripts; no robots meta; the Klaviyo popup is still blocked through presell-buy.js', () => {
+test('no third-party scripts; no robots meta; presell-buy.js loads before the landing script', () => {
   for (const m of markup.matchAll(/<script\b[^>]*\bsrc=[^>]*>/g)) assert.match(m[0], /\| asset_url/, m[0]);
   assert.ok(!/name="robots"/.test(markup));
   assert.match(markup, /'presell.css' \| asset_url/);
   assert.match(markup, /'presell-buy.js' \| asset_url/);
   assert.ok(markup.indexOf("'presell-buy.js'") < markup.indexOf("'presell-landing.js'"), 'createBuy must exist before the landing script binds');
-  assert.ok(!/display:\s*none/.test(CSS.match(/kl-teaser[\s\S]*?}/)[0]), 'display:none breaks Klaviyo\'s close');
-});
-
-test('a Klaviyo popup the script fails to close can never swallow taps: every descendant is pointer-events none', () => {
-  // 2026-12-02: the dialog matched, its children (pointer-events:auto from
-  // Klaviyo's reset) did not, and an invisible popup blocked every tap.
-  for (const t of ['POPUP', 'FLYOUT']) {
-    assert.match(CSS, new RegExp(`div\\[role="dialog"\\]:has\\(\\[data-testid="${t}"\\]\\) \\*`), `${t} descendants`);
-  }
-  assert.match(CSS, /\[class\*="kl-teaser"\] \*/);
-  const rule = CSS.match(/div\[role="dialog"\]:has\(\[data-testid="POPUP"\]\),[\s\S]*?\{([^}]*)\}/)[1];
-  assert.match(rule, /pointer-events:\s*none\s*!important/);
-  assert.doesNotMatch(rule, /display:\s*none/);
 });
 
 test('the search-headline swap uses textContent and an allowlisted ?v= key', () => {

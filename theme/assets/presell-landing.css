@@ -174,25 +174,3 @@
 .pl-tier-price { font-size: 1.9rem; font-weight: 700; }
 .pl-tier-unit { font-size: 1.3rem; color: var(--ps-muted); white-space: nowrap; }
 .pl-form .presell-button { margin-top: 4px; }
-
-/* The Klaviyo "mystery offer" form (2026-12): its dialog is labelled
-   "Real Skin Care mystery offer sign-up", not "POPUP Form", so presell.css's
-   label match misses it. Match it by Klaviyo's own data-testid instead, and its
-   teaser by class. presell-buy.js still closes the popup through Klaviyo's close
-   button; this only stops a flash before that. Invisible, never display:none
-   (Klaviyo ignores its close button on an undisplayed dialog). EVERY DESCENDANT
-   is covered too, and that is load-bearing: Klaviyo's reset sets
-   pointer-events:auto on the inner layers, so with only the dialog itself
-   matched, the mystery-offer popup (which the script does not manage to close)
-   left an invisible full-screen layer over the page from ~6s after load that
-   swallowed every tap, "Choose your pack" included (found 2026-12-02). */
-div[role="dialog"]:has([data-testid="POPUP"]),
-div[role="dialog"]:has([data-testid="POPUP"]) *,
-div[role="dialog"]:has([data-testid="FLYOUT"]),
-div[role="dialog"]:has([data-testid="FLYOUT"]) *,
-[class*="kl-teaser"],
-[class*="kl-teaser"] * {
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}

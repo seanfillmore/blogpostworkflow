@@ -36,8 +36,9 @@
     [data-presell-submit] > span[data-presell-submit-label]; p[data-presell-error].
     Without JS the form posts the selected scent's single to /cart/add.
 
-  POPUPS: presell.css hides Klaviyo's popup and flyout, and presell-buy.js
-  (loaded for its blockPopups and createBuy) closes them.
+  KLAVIYO FORMS ARE NOT SUPPRESSED HERE (Sean, 2026-12-02: "We should not be
+  coding our way out of presenting the pop up"). Where a popup shows is set in
+  Klaviyo's own targeting. presell-buy.js is loaded for createBuy and formatMoney.
 {%- endcomment -%}
 
 {%- liquid
