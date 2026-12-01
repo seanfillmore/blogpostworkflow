@@ -22,7 +22,7 @@
  * byte-identical. Local file only; this script never touches a live theme.
  *
  * Usage: node scripts/presell/build-cream-template.mjs [--page <name>] [--check]
- *   --page   which pre-sell page to build (default coconut-cream); see PAGES.
+ *   --page   which pre-sell page to build (default water-cooler); see PAGES.
  *            Every page renders through the same presell-listicle section.
  *   --check  exit 1 if the template on disk differs from a fresh build
  */
@@ -36,7 +36,8 @@ export const TEMPLATE_PATH = 'theme/templates/page.presell-cream.json';
 
 /** Pre-sell pages built from data/presell/<name>/{content,media}.json. */
 export const PAGES = {
-  'coconut-cream': { dir: 'data/presell/coconut-cream', template: TEMPLATE_PATH },
+  // The cream page moved to the landing layout on 2026-12-01
+  // (build-landing-template.mjs), so only the water cooler page builds here.
   // Follows the Baby Drama water cooler ad (Pure Unscented, 2026-10-25).
   'water-cooler': { dir: 'data/presell/water-cooler', template: 'theme/templates/page.presell-water-cooler.json' },
 };
@@ -171,7 +172,7 @@ export function buildTemplate(content, media) {
 }
 
 function main() {
-  const name = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'coconut-cream';
+  const name = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'water-cooler';
   const page = PAGES[name];
   if (!page) { console.error(`unknown page ${name}; known: ${Object.keys(PAGES).join(', ')}`); process.exit(2); }
   const TEMPLATE_PATH = page.template;

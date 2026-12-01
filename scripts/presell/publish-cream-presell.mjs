@@ -71,8 +71,37 @@ export const FILES = [
  * template is ABSENT (before: null) until it first ships, then main; the shared files
  * are expected to equal main (normally an 'already' no-op).
  */
+/**
+ * The landing layout (sections/presell-landing.liquid, 2026-12-01) and its two
+ * assets are new files: ABSENT before their first ship. Order matters: Shopify
+ * refuses a template that names a section the theme does not have yet, so the
+ * section and assets are written before any template.
+ */
+export const LANDING_FILES = [
+  { key: 'sections/presell-landing.liquid', before: null },
+  { key: 'assets/presell-landing.css', before: null },
+  { key: 'assets/presell-landing.js', before: null },
+];
+
 export const TARGETS = {
-  'coconut-cream': { page: PAGE, files: FILES },
+  // The cream page moved to the landing layout. The shared listicle files stay
+  // listed so a run confirms they are unchanged ('already').
+  'coconut-cream': {
+    page: PAGE,
+    files: [
+      ...FILES.filter((f) => f.key !== 'templates/page.presell-cream.json'),
+      ...LANDING_FILES,
+      { key: 'templates/page.presell-cream.json', before: LIVE_BASE_REF },
+    ],
+  },
+  'coconut-lotion': {
+    page: { handle: 'coconut-body-lotion', title: 'Coconut Body Lotion', template_suffix: 'presell-lotion' },
+    files: [
+      ...FILES.filter((f) => f.key !== 'templates/page.presell-cream.json'),
+      ...LANDING_FILES,
+      { key: 'templates/page.presell-lotion.json', before: null },
+    ],
+  },
   'water-cooler': {
     page: { handle: 'skin-looks-amazing', title: 'Your Skin Looks Amazing', template_suffix: 'presell-water-cooler' },
     files: [

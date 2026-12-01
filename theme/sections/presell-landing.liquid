@@ -1,0 +1,657 @@
+{%- comment -%}
+  Pre-sell landing page for cold Meta traffic (templates/page.presell-lotion.json,
+  templates/page.presell-cream.json). Laid out on the "anatomy of a
+  high-converting sales page" checklist (2026-12-01): hero with three points,
+  price, one button and the guarantee under it; a trust strip; a before/after
+  row; benefits with creator video; the label comparison; reviews; FAQ; and a
+  closing headline over the pack picker. The ingredient count is the through
+  line, because it is the message of the ads that send the traffic.
+
+  COPY IS NOT AUTHORED HERE. Every string comes from section/block settings,
+  which scripts/presell/build-landing-template.mjs renders from
+  data/presell/<page>/content.json, the file tests/theme/presell-landing.test.js
+  gates. The section's own literal copy is limited to what that test also gates.
+
+  ABOVE THE FOLD IS ONE STILL (fetchpriority high). Every <video> carries
+  data-src, not src, and is only loaded after the visitor's first scroll.
+
+  PRICES ARE LIVE. Nothing here quotes a price from settings: every price is read
+  from all_products at render, and the scent picker carries each tier's live
+  variant id and price so presell-landing.js can relabel without a fetch.
+
+  PACKS ARE THE PDP LADDER. Each tier is its own product (single, 2-pack,
+  4-pack), the same products and prices as the product page. An offer line
+  ("Buy 3, get 1 free") is printed only when the pack price is an exact whole
+  number of single prices below the unit count; otherwise the percentage saved,
+  computed from the live single price. "Free shipping" only on a tier at or over
+  the free-shipping minimum when one unit is under it.
+
+  BUY BOX CONTRACT (assets/presell-landing.js binds to it):
+    form[data-presell-tiers]#presell-buy > select[name=id] (one option per
+    available scent; options carry data-scent and data-tier-ids /
+    data-tier-cents, one "|"-separated entry per tier, empty when that tier has
+    no available variant for the scent); input[name=presell-tier] radios inside
+    label[data-tier] cards (data-units, data-index), each card holding
+    [data-tier-price], [data-tier-compare], [data-tier-unit]; the submit button
+    [data-presell-submit] > span[data-presell-submit-label]; p[data-presell-error].
+    Without JS the form posts the selected scent's single to /cart/add.
+
+  POPUPS: presell.css hides Klaviyo's popup and flyout, and presell-buy.js
+  (loaded for its blockPopups and createBuy) closes them.
+{%- endcomment -%}
+
+{%- liquid
+  assign p = all_products[section.settings.product_handle]
+  assign scent_default = section.settings.default_scent
+  assign dv = false
+  for v in p.variants
+    if v.option1 == scent_default and v.available
+      assign dv = v
+    endif
+  endfor
+  unless dv
+    assign dv = p.selected_or_first_available_variant
+  endunless
+
+  assign tier_handles = section.settings.tier_handles | split: ','
+  assign tier_units = section.settings.tier_units | split: ','
+  assign default_units = section.settings.default_units | plus: 0
+  assign noun = section.settings.unit_noun
+  assign nouns = section.settings.unit_noun_plural
+  assign free_ship_cents = section.settings.free_shipping_min | plus: 0 | times: 100
+
+  assign rating = p.metafields.reviews.rating.value
+  assign rating_count = p.metafields.reviews.rating_count.value | plus: 0
+
+  comment
+    The "4th free" style offer for the hero: true when the biggest tier is
+    priced at an exact whole number of singles below its unit count.
+  endcomment
+  assign hero_offer = false
+  assign last_handle = tier_handles | last | strip
+  assign last_units = tier_units | last | plus: 0
+  assign lp = all_products[last_handle]
+  if lp and lp.available and dv.price > 0 and last_units > 1
+    assign paid_r = lp.price | modulo: dv.price
+    assign paid_x = lp.price | divided_by: dv.price
+    if paid_r == 0 and paid_x < last_units and paid_x > 0
+      assign hero_offer = true
+    endif
+  endif
+-%}
+
+{{ 'presell.css' | asset_url | stylesheet_tag }}
+{{ 'presell-landing.css' | asset_url | stylesheet_tag }}
+
+<article class="presell pl" data-presell>
+
+  <header class="presell-hero pl-hero" data-presell-hero>
+    <p class="presell-eyebrow">{{ section.settings.eyebrow | escape }}</p>
+    <h1 class="presell-headline">{{ section.settings.headline | escape }}</h1>
+    {%- if section.settings.headline_variants != blank -%}
+    <script>
+      /* Search-matched headline: ?v=<key> picks a line "key | headline | scent |
+         hero url | buy-box url | hero alt | buy-box alt" from the section setting.
+         Runs right after the h1 so the swap happens before first paint; an unknown
+         key changes nothing. Images are only ever swapped to cdn.shopify.com URLs. */
+      (function () {
+        var m = location.search.match(/[?&]v=([a-z0-9-]{1,32})(?:&|$)/);
+        if (!m) return;
+        var lines = {{ section.settings.headline_variants | json }}.split('\n');
+        for (var i = 0; i < lines.length; i++) {
+          var f = lines[i].split('|').map(function (x) { return x.trim(); });
+          if (f[0] !== m[1] || !f[1]) continue;
+          var h = document.querySelector('[data-presell] .presell-headline');
+          if (h) h.textContent = f[1];
+          var cdn = function (u) { return /^https:\/\/cdn\.shopify\.com\//.test(u || '') ? u : ''; };
+          window.__presellScent = f[2] || '';
+          window.__presellImages = { hero: cdn(f[3]), buy: cdn(f[4]), heroAlt: f[5] || '', buyAlt: f[6] || '' };
+          return;
+        }
+      })();
+    </script>
+    {%- endif -%}
+    {%- if rating and rating_count > 0 -%}
+      {%- assign rating_value = rating.rating | round: 1 -%}
+      {%- assign rating_pct = rating.rating | times: 100.0 | divided_by: rating.scale_max -%}
+      <p class="presell-rating">
+        <span class="presell-stars" aria-hidden="true"><span style="width: {{ rating_pct }}%"></span></span>
+        <span>{{ rating_value }} out of 5 from {{ rating_count }} reviews</span>
+      </p>
+    {%- endif -%}
+    {%- assign hero_join = '?' -%}
+    {%- if section.settings.hero_image contains '?' -%}{%- assign hero_join = '&' -%}{%- endif -%}
+    <img
+      class="presell-hero-img pl-hero-img"
+      src="{{ section.settings.hero_image }}{{ hero_join }}width=900"
+      srcset="{{ section.settings.hero_image }}{{ hero_join }}width=600 600w, {{ section.settings.hero_image }}{{ hero_join }}width=900 900w, {{ section.settings.hero_image }}{{ hero_join }}width=1200 1200w"
+      sizes="(min-width: 720px) 680px, 100vw"
+      width="{{ section.settings.hero_width }}" height="{{ section.settings.hero_height }}"
+      alt="{{ section.settings.hero_alt | escape }}"
+      fetchpriority="high" loading="eager" decoding="async">
+    {%- if section.settings.headline_variants != blank -%}
+    <script>
+      (function () {
+        var v = window.__presellImages;
+        if (!v || !v.hero) return;
+        var img = document.querySelector('[data-presell] .presell-hero-img');
+        if (!img) return;
+        var u = v.hero + (v.hero.indexOf('?') < 0 ? '?' : '&');
+        img.srcset = u + 'width=600 600w, ' + u + 'width=900 900w, ' + u + 'width=1200 1200w';
+        img.src = u + 'width=900';
+        if (v.heroAlt) img.alt = v.heroAlt;
+      })();
+    </script>
+    {%- endif -%}
+    <p class="presell-intro">{{ section.settings.intro | escape }}</p>
+    {%- assign points = section.settings.hero_points | newline_to_br | split: '<br />' -%}
+    <ul class="pl-points">
+      {%- for pt in points -%}{%- assign t = pt | strip -%}{%- if t != blank -%}<li>{{ t | escape }}</li>{%- endif -%}{%- endfor -%}
+    </ul>
+    <p class="pl-hero-price">
+      <strong>{{ dv.price | money_without_trailing_zeros }}</strong> {{ section.settings.price_per_label | escape }}
+      {%- if hero_offer -%}<span class="pl-hero-offer">{{ section.settings.hero_offer | escape }}</span>{%- endif -%}
+    </p>
+    <a class="presell-button presell-button--full" href="#presell-buy">{{ section.settings.cta | escape }}</a>
+    <p class="pl-hero-meta">{{ section.settings.hero_meta | escape }}</p>
+  </header>
+
+  {%- for block in section.blocks -%}
+    {%- assign s = block.settings -%}
+    {%- case block.type -%}
+
+      {%- when 'trust' -%}
+        <ul class="pl-trust" {{ block.shopify_attributes }}>
+          {%- for n in (1..4) -%}
+            {%- assign k = 'item_' | append: n -%}
+            {%- if s[k] != blank -%}<li>{{ s[k] | escape }}</li>{%- endif -%}
+          {%- endfor -%}
+        </ul>
+
+      {%- when 'steps' -%}
+        <section class="pl-steps" {{ block.shopify_attributes }}>
+          <h2>{{ s.heading | escape }}</h2>
+          <ol>
+            {%- for n in (1..3) -%}
+              {%- assign lk = 'label_' | append: n -%}
+              {%- assign tk = 'title_' | append: n -%}
+              {%- assign bk = 'body_' | append: n -%}
+              <li>
+                <span class="pl-step-label">{{ s[lk] | escape }}</span>
+                <h3>{{ s[tk] | escape }}</h3>
+                <p>{{ s[bk] | escape }}</p>
+              </li>
+            {%- endfor -%}
+          </ol>
+        </section>
+
+      {%- when 'reason' -%}
+        <section class="presell-reason" {{ block.shopify_attributes }}>
+          <h2 class="presell-reason-title">
+            <span class="presell-num" aria-hidden="true">{{ s.number }}</span>
+            <span>{{ s.title | escape }}</span>
+          </h2>
+          {%- if s.media_kind == 'video' -%}
+            {%- assign poster_join = '?' -%}
+            {%- if s.poster_url contains '?' -%}{%- assign poster_join = '&' -%}{%- endif -%}
+            <figure class="presell-media presell-media--video">
+              <video class="presell-video" muted loop playsinline autoplay preload="none" disablepictureinpicture
+                poster="{{ s.poster_url }}{{ poster_join }}width=640" data-src="{{ s.media_url }}"
+                width="720" height="1280" aria-label="{{ s.media_alt | escape }}"></video>
+              {%- unless s.captions_burned_in -%}
+                <figcaption class="presell-caption">{{ s.caption | escape }}</figcaption>
+              {%- else -%}
+                <figcaption class="presell-visually-hidden">{{ s.caption | escape }}</figcaption>
+              {%- endunless -%}
+            </figure>
+          {%- else -%}
+            {%- assign join = '?' -%}
+            {%- if s.media_url contains '?' -%}{%- assign join = '&' -%}{%- endif -%}
+            <figure class="presell-media presell-media--image">
+              <img
+                src="{{ s.media_url }}{{ join }}width=900"
+                srcset="{{ s.media_url }}{{ join }}width=600 600w, {{ s.media_url }}{{ join }}width=900 900w"
+                sizes="(min-width: 720px) 680px, 100vw"
+                width="900" height="1125"
+                alt="{{ s.media_alt | escape }}" loading="lazy" decoding="async">
+            </figure>
+          {%- endif -%}
+          <p class="presell-body">{{ s.body | escape }}</p>
+        </section>
+
+      {%- when 'label-compare' -%}
+        {%- assign ours = s.ours_list | newline_to_br | split: '<br />' -%}
+        {%- assign theirs = s.theirs_list | newline_to_br | split: '<br />' -%}
+        <section class="presell-labels" {{ block.shopify_attributes }}>
+          <h2 class="presell-labels-heading">{{ s.heading | escape }}</h2>
+          <div class="presell-labels-grid">
+            <div class="presell-label presell-label--ours">
+              <h3>{{ s.ours_title | escape }}</h3>
+              <ol>
+                {%- for i in ours -%}{%- assign t = i | strip -%}{%- if t != blank -%}<li>{{ t | escape }}</li>{%- endif -%}{%- endfor -%}
+              </ol>
+              <p class="presell-label-note">{{ s.ours_note | escape }}</p>
+            </div>
+            <div class="presell-label presell-label--theirs">
+              <h3>{{ s.theirs_title | escape }}</h3>
+              <ol>
+                {%- for i in theirs -%}{%- assign t = i | strip -%}{%- if t != blank -%}<li>{{ t | escape }}</li>{%- endif -%}{%- endfor -%}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+      {%- when 'reviews' -%}
+        {%- comment -%}
+          Five stars is a FACT about each review here: content.json records its
+          Judge.me id and the test requires a 5-star published review. "Verified
+          buyer" prints only on a review Judge.me marks as a buyer.
+        {%- endcomment -%}
+        <section class="presell-reviews" {{ block.shopify_attributes }}>
+          <h2>{{ s.heading | escape }}</h2>
+          {%- for n in (1..3) -%}
+            {%- assign qk = 'quote_' | append: n -%}
+            {%- assign nk = 'name_' | append: n -%}
+            {%- assign vk = 'verified_' | append: n -%}
+            {%- if s[qk] != blank -%}
+              <figure class="presell-review">
+                <p class="presell-review-stars" aria-label="5 out of 5 stars">&#9733;&#9733;&#9733;&#9733;&#9733;</p>
+                <blockquote><p>{{ s[qk] | escape }}</p></blockquote>
+                <figcaption>{{ s[nk] | escape }}{% if s[vk] %} <span>Verified buyer</span>{% endif %}</figcaption>
+              </figure>
+            {%- endif -%}
+          {%- endfor -%}
+        </section>
+
+      {%- when 'cta' -%}
+        <p class="presell-cta-wrap" {{ block.shopify_attributes }}>
+          <a class="presell-button" href="#presell-buy">{{ s.label | escape }}</a>
+        </p>
+
+      {%- when 'faq' -%}
+        <section class="pl-faq" {{ block.shopify_attributes }}>
+          <h2>{{ s.heading | escape }}</h2>
+          {%- for n in (1..6) -%}
+            {%- assign qk = 'q_' | append: n -%}
+            {%- assign ak = 'a_' | append: n -%}
+            {%- if s[qk] != blank -%}
+              <details class="pl-faq-item">
+                <summary>{{ s[qk] | escape }}</summary>
+                <p>{{ s[ak] | escape }}</p>
+              </details>
+            {%- endif -%}
+          {%- endfor -%}
+        </section>
+
+      {%- when 'buy-box' -%}
+        {%- liquid
+          assign bjoin = '?'
+          if s.image_url contains '?'
+            assign bjoin = '&'
+          endif
+          assign base_cents = dv.price
+        -%}
+        <section class="presell-buy pl-buy" {{ block.shopify_attributes }}>
+          <h2 class="pl-closing">{{ s.closing_heading | escape }}</h2>
+          <p class="pl-closing-body">{{ s.closing_body | escape }}</p>
+          {%- if s.image_url != blank -%}
+            <img class="presell-buy-img" src="{{ s.image_url }}{{ bjoin }}width=700"
+              srcset="{{ s.image_url }}{{ bjoin }}width=350 350w, {{ s.image_url }}{{ bjoin }}width=700 700w"
+              sizes="260px"
+              width="{{ s.image_width }}" height="{{ s.image_height }}"
+              alt="{{ s.image_alt | escape }}" loading="lazy" decoding="async">
+          {%- endif -%}
+          <h3 class="presell-buy-title">{{ s.title | escape }}</h3>
+          <form data-presell-tiers id="presell-buy" class="presell-form pl-form" action="{{ routes.cart_add_url }}" method="post"
+            data-noun="{{ noun | escape }}" data-nouns="{{ nouns | escape }}" data-cta-template="{{ s.cta_template | escape }}">
+            <label class="presell-select-label" for="presell-scent">{{ s.scent_label | escape }}</label>
+            <select id="presell-scent" name="id" class="presell-select">
+              {%- for v in p.variants -%}
+                {%- if v.available -%}
+                  {%- liquid
+                    assign ids = ''
+                    assign cents = ''
+                    for h in tier_handles
+                      assign th = h | strip
+                      assign tp = all_products[th]
+                      assign tid = ''
+                      assign tc = ''
+                      if forloop.first
+                        assign tid = v.id
+                        assign tc = v.price
+                      else
+                        for tv in tp.variants
+                          unless tv.available
+                            continue
+                          endunless
+                          assign pscent = tv.option1 | default: tv.title
+                          assign first = pscent | split: ' ' | first
+                          assign last_char = first | slice: -1
+                          if last_char == 'x' or last_char == 'X'
+                            assign digits = first | remove_last: last_char
+                            assign n = digits | plus: 0
+                            assign back = n | append: ''
+                            if back == digits and n > 0
+                              assign pscent = pscent | remove_first: first | strip
+                            endif
+                          endif
+                          if pscent == v.option1
+                            assign tid = tv.id
+                            assign tc = tv.price
+                            break
+                          endif
+                        endfor
+                      endif
+                      unless forloop.first
+                        assign ids = ids | append: '|'
+                        assign cents = cents | append: '|'
+                      endunless
+                      assign ids = ids | append: tid
+                      assign cents = cents | append: tc
+                    endfor
+                  -%}
+                  <option value="{{ v.id }}" data-scent="{{ v.option1 | escape }}" data-tier-ids="{{ ids }}" data-tier-cents="{{ cents }}"{% if v.id == dv.id %} selected{% endif %}>{{ v.option1 | escape }}</option>
+                {%- endif -%}
+              {%- endfor -%}
+            </select>
+
+            <span class="presell-select-label" id="presell-pack-label">{{ s.pack_label | escape }}</span>
+            <div class="pl-tiers" role="radiogroup" aria-labelledby="presell-pack-label">
+              {%- for h in tier_handles -%}
+                {%- liquid
+                  assign th = h | strip
+                  assign tp = all_products[th]
+                  assign units = tier_units[forloop.index0] | plus: 0
+                  assign idx = forloop.index0
+                  assign t_cents = 0
+                  if forloop.first
+                    assign t_cents = dv.price
+                  else
+                    for tv in tp.variants
+                      if tv.available
+                        assign pscent = tv.option1 | default: tv.title
+                        if pscent contains dv.option1
+                          assign t_cents = tv.price
+                          break
+                        endif
+                      endif
+                    endfor
+                  endif
+                  comment
+                    No pack for the default scent: still render the card (priced
+                    from the pack product) so another scent can enable it; the
+                    script disables it while the selected scent has no pack.
+                  endcomment
+                  assign t_missing = false
+                  if t_cents == 0 and tp and tp.available
+                    assign t_cents = tp.price
+                    assign t_missing = true
+                  endif
+                  assign singly = base_cents | times: units
+                  assign offer = ''
+                  if units > 1 and t_cents > 0 and base_cents > 0
+                    assign paid_r = t_cents | modulo: base_cents
+                    assign paid_x = t_cents | divided_by: base_cents
+                    if paid_r == 0 and paid_x < units and paid_x > 0
+                      assign free_n = units | minus: paid_x
+                      assign offer = s.offer_free_template | replace: '[paid]', paid_x | replace: '[free]', free_n
+                    elsif singly > t_cents
+                      assign pct = singly | minus: t_cents | times: 100 | divided_by: singly
+                      assign offer = s.offer_save_template | replace: '[pct]', pct
+                    endif
+                  endif
+                  assign ships_free = false
+                  if free_ship_cents > 0 and units > 1 and t_cents >= free_ship_cents and base_cents < free_ship_cents
+                    assign ships_free = true
+                  endif
+                  assign label_noun = noun
+                  if units > 1
+                    assign label_noun = nouns
+                  endif
+                -%}
+                {%- if t_cents > 0 -%}
+                <label class="pl-tier{% if units == default_units and t_missing == false %} is-selected{% endif %}" data-tier data-units="{{ units }}" data-index="{{ idx }}">
+                  <input type="radio" name="presell-tier" value="{{ idx }}"{% if units == default_units and t_missing == false %} checked{% endif %}{% if t_missing %} disabled{% endif %}>
+                  <span class="pl-tier-radio" aria-hidden="true"></span>
+                  <span class="pl-tier-body">
+                    <span class="pl-tier-qty">{{ units }} {{ label_noun | escape }}</span>
+                    {%- if offer != '' -%}<span class="pl-tier-offer">{{ offer | escape }}</span>{%- endif -%}
+                    {%- if ships_free -%}<span class="pl-tier-ship">{{ s.free_shipping_label | escape }}</span>{%- endif -%}
+                  </span>
+                  <span class="pl-tier-pricing">
+                    <s class="pl-tier-compare" data-tier-compare{% unless singly > t_cents %} hidden{% endunless %}>{{ singly | money_without_trailing_zeros }}</s>
+                    <span class="pl-tier-price" data-tier-price>{{ t_cents | money_without_trailing_zeros }}</span>
+                    {%- if units > 1 -%}<span class="pl-tier-unit" data-tier-unit>{{ t_cents | divided_by: units | money_without_trailing_zeros }}/{{ noun | escape }}</span>{%- endif -%}
+                  </span>
+                </label>
+                {%- endif -%}
+              {%- endfor -%}
+            </div>
+            <input type="hidden" name="quantity" value="1">
+            <button type="submit" class="presell-button presell-button--full" data-presell-submit><span data-presell-submit-label>{{ s.cta_fallback | escape }}</span></button>
+            <p class="presell-error" data-presell-error hidden role="alert"></p>
+          </form>
+          <p class="presell-buy-meta">{{ s.shipping | escape }}</p>
+          <p class="presell-guarantee">{{ s.guarantee | escape }}</p>
+        </section>
+        <a class="presell-sticky presell-button" data-presell-sticky href="#presell-buy" aria-hidden="true" tabindex="-1">{{ section.settings.cta | escape }}</a>
+
+    {%- endcase -%}
+  {%- endfor -%}
+
+</article>
+
+<script>
+  (function () {
+    var root = document.querySelector('[data-presell]');
+    if (!root) return;
+
+    // Preselect the scent a search-matched headline names, before
+    // presell-landing.js binds and reads the selection.
+    if (window.__presellScent) {
+      var sel = document.getElementById('presell-scent');
+      var opts = sel ? sel.options : [];
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i].getAttribute('data-scent') === window.__presellScent) { sel.value = opts[i].value; break; }
+      }
+    }
+    var pv = window.__presellImages;
+    var buyImg = pv && pv.buy ? root.querySelector('.presell-buy-img') : null;
+    if (buyImg) {
+      var bu = pv.buy + (pv.buy.indexOf('?') < 0 ? '?' : '&');
+      buyImg.srcset = bu + 'width=350 350w, ' + bu + 'width=700 700w';
+      buyImg.src = bu + 'width=700';
+      if (pv.buyAlt) buyImg.alt = pv.buyAlt;
+    }
+
+    // Lazy video: nothing is observed until the visitor's FIRST SCROLL, so no
+    // MP4 downloads during the hero's LCP window. After that, load within 150px
+    // of the viewport bottom, play while visible, pause when scrolled away.
+    var videos = root.querySelectorAll('video[data-src]');
+    function load(v) {
+      if (!v.getAttribute('src')) { v.src = v.getAttribute('data-src'); v.load(); }
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+    var started = false;
+    function startVideos() {
+      if (started) return;
+      started = true;
+      if ('IntersectionObserver' in window) {
+        var vio = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (e.isIntersecting) load(e.target);
+            else if (e.target.getAttribute('src')) e.target.pause();
+          });
+        }, { rootMargin: '0px 0px 150px 0px' });
+        videos.forEach(function (v) { vio.observe(v); });
+      } else {
+        videos.forEach(load);
+      }
+    }
+    if (videos.length) window.addEventListener('scroll', startVideos, { passive: true, once: true });
+
+    // Sticky phone CTA: shown once the hero has scrolled out, hidden again
+    // while the buy box itself is on screen.
+    var sticky = root.querySelector('[data-presell-sticky]');
+    var hero = root.querySelector('[data-presell-hero]');
+    var buy = document.getElementById('presell-buy');
+    if (!sticky || !hero || !('IntersectionObserver' in window)) return;
+    var heroGone = false, buyShown = false;
+    function sync() {
+      var on = heroGone && !buyShown;
+      sticky.classList.toggle('is-visible', on);
+      sticky.setAttribute('aria-hidden', on ? 'false' : 'true');
+      sticky.tabIndex = on ? 0 : -1;
+    }
+    new IntersectionObserver(function (e) { heroGone = !e[0].isIntersecting; sync(); }).observe(hero);
+    if (buy) new IntersectionObserver(function (e) { buyShown = e[0].isIntersecting; sync(); }).observe(buy);
+  })();
+</script>
+<script src="{{ 'presell-buy.js' | asset_url }}" defer></script>
+<script src="{{ 'presell-landing.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Pre-sell landing",
+  "tag": "div",
+  "class": "presell-section",
+  "settings": [
+    { "type": "header", "content": "Copy lives in data/presell content.json" },
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow" },
+    { "type": "textarea", "id": "headline", "label": "Headline" },
+    { "type": "textarea", "id": "headline_variants", "label": "Search headlines (one per line)", "info": "key | headline | scent. ?v=key shows that headline." },
+    { "type": "textarea", "id": "intro", "label": "Subheadline" },
+    { "type": "text", "id": "hero_image", "label": "Hero image URL (a still, never a video)" },
+    { "type": "text", "id": "hero_alt", "label": "Hero image alt text" },
+    { "type": "number", "id": "hero_width", "label": "Hero image width (px)" },
+    { "type": "number", "id": "hero_height", "label": "Hero image height (px)" },
+    { "type": "textarea", "id": "hero_points", "label": "Hero points, one per line (three)" },
+    { "type": "text", "id": "price_per_label", "label": "Words after the live single price" },
+    { "type": "text", "id": "hero_offer", "label": "Offer shown beside the price when the pack is a free unit" },
+    { "type": "text", "id": "cta", "label": "Hero and sticky button label" },
+    { "type": "text", "id": "hero_meta", "label": "Line under the hero button" },
+    { "type": "text", "id": "product_handle", "label": "Single product handle" },
+    { "type": "text", "id": "default_scent", "label": "Preselected scent" },
+    { "type": "text", "id": "tier_handles", "label": "Pack product handles, comma separated, single first" },
+    { "type": "text", "id": "tier_units", "label": "Units per pack, same order" },
+    { "type": "number", "id": "default_units", "label": "Preselected pack (units)" },
+    { "type": "text", "id": "unit_noun", "label": "Unit noun (bottle, jar)" },
+    { "type": "text", "id": "unit_noun_plural", "label": "Unit noun, plural" },
+    { "type": "number", "id": "free_shipping_min", "label": "Free shipping minimum (USD)" }
+  ],
+  "blocks": [
+    {
+      "type": "trust", "name": "Trust strip", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "item_1", "label": "Item 1" },
+        { "type": "text", "id": "item_2", "label": "Item 2" },
+        { "type": "text", "id": "item_3", "label": "Item 3" },
+        { "type": "text", "id": "item_4", "label": "Item 4" }
+      ]
+    },
+    {
+      "type": "steps", "name": "Before and after", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading" },
+        { "type": "text", "id": "label_1", "label": "Step 1 label" },
+        { "type": "text", "id": "title_1", "label": "Step 1 title" },
+        { "type": "textarea", "id": "body_1", "label": "Step 1 text" },
+        { "type": "text", "id": "label_2", "label": "Step 2 label" },
+        { "type": "text", "id": "title_2", "label": "Step 2 title" },
+        { "type": "textarea", "id": "body_2", "label": "Step 2 text" },
+        { "type": "text", "id": "label_3", "label": "Step 3 label" },
+        { "type": "text", "id": "title_3", "label": "Step 3 title" },
+        { "type": "textarea", "id": "body_3", "label": "Step 3 text" }
+      ]
+    },
+    {
+      "type": "reason", "name": "Reason",
+      "settings": [
+        { "type": "number", "id": "number", "label": "Number" },
+        { "type": "text", "id": "title", "label": "Title" },
+        { "type": "textarea", "id": "body", "label": "Body" },
+        {
+          "type": "select", "id": "media_kind", "label": "Media kind", "default": "image",
+          "options": [ { "value": "image", "label": "Image" }, { "value": "video", "label": "Video" } ]
+        },
+        { "type": "text", "id": "media_url", "label": "Image or video URL" },
+        { "type": "text", "id": "media_alt", "label": "Alt text" },
+        { "type": "text", "id": "poster_url", "label": "Video poster URL" },
+        { "type": "text", "id": "caption", "label": "Video caption line" },
+        { "type": "checkbox", "id": "captions_burned_in", "label": "Captions are burned into the video", "default": false }
+      ]
+    },
+    {
+      "type": "label-compare", "name": "Label comparison", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading" },
+        { "type": "text", "id": "ours_title", "label": "Our label title" },
+        { "type": "textarea", "id": "ours_list", "label": "Our ingredients, one per line" },
+        { "type": "text", "id": "ours_note", "label": "Note under our label" },
+        { "type": "text", "id": "theirs_title", "label": "Their label title (never the brand name)" },
+        { "type": "textarea", "id": "theirs_list", "label": "Their ingredients, one per line" }
+      ]
+    },
+    {
+      "type": "reviews", "name": "Reviews", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading" },
+        { "type": "textarea", "id": "quote_1", "label": "Review 1 (word for word)" },
+        { "type": "text", "id": "name_1", "label": "Review 1 name" },
+        { "type": "checkbox", "id": "verified_1", "label": "Review 1 is from a verified buyer", "default": false },
+        { "type": "textarea", "id": "quote_2", "label": "Review 2 (word for word)" },
+        { "type": "text", "id": "name_2", "label": "Review 2 name" },
+        { "type": "checkbox", "id": "verified_2", "label": "Review 2 is from a verified buyer", "default": false },
+        { "type": "textarea", "id": "quote_3", "label": "Review 3 (word for word)" },
+        { "type": "text", "id": "name_3", "label": "Review 3 name" },
+        { "type": "checkbox", "id": "verified_3", "label": "Review 3 is from a verified buyer", "default": false }
+      ]
+    },
+    {
+      "type": "cta", "name": "Call to action",
+      "settings": [ { "type": "text", "id": "label", "label": "Button label" } ]
+    },
+    {
+      "type": "faq", "name": "FAQ", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading" },
+        { "type": "text", "id": "q_1", "label": "Question 1" },
+        { "type": "textarea", "id": "a_1", "label": "Answer 1" },
+        { "type": "text", "id": "q_2", "label": "Question 2" },
+        { "type": "textarea", "id": "a_2", "label": "Answer 2" },
+        { "type": "text", "id": "q_3", "label": "Question 3" },
+        { "type": "textarea", "id": "a_3", "label": "Answer 3" },
+        { "type": "text", "id": "q_4", "label": "Question 4" },
+        { "type": "textarea", "id": "a_4", "label": "Answer 4" },
+        { "type": "text", "id": "q_5", "label": "Question 5" },
+        { "type": "textarea", "id": "a_5", "label": "Answer 5" },
+        { "type": "text", "id": "q_6", "label": "Question 6" },
+        { "type": "textarea", "id": "a_6", "label": "Answer 6" }
+      ]
+    },
+    {
+      "type": "buy-box", "name": "Closing and packs", "limit": 1,
+      "settings": [
+        { "type": "text", "id": "closing_heading", "label": "Closing headline" },
+        { "type": "textarea", "id": "closing_body", "label": "Closing line" },
+        { "type": "text", "id": "image_url", "label": "Image URL" },
+        { "type": "text", "id": "image_alt", "label": "Image alt text" },
+        { "type": "number", "id": "image_width", "label": "Image width (px)" },
+        { "type": "number", "id": "image_height", "label": "Image height (px)" },
+        { "type": "text", "id": "title", "label": "Product title" },
+        { "type": "text", "id": "scent_label", "label": "Scent picker label" },
+        { "type": "text", "id": "pack_label", "label": "Pack picker label" },
+        { "type": "text", "id": "offer_free_template", "label": "Free-unit offer, [paid] and [free] are filled in" },
+        { "type": "text", "id": "offer_save_template", "label": "Saving offer, [pct] is filled in" },
+        { "type": "text", "id": "free_shipping_label", "label": "Free shipping label on a pack" },
+        { "type": "text", "id": "cta_template", "label": "Button, [qty] [unit] [price] are filled in" },
+        { "type": "text", "id": "cta_fallback", "label": "Button label before the script runs" },
+        { "type": "text", "id": "shipping", "label": "Shipping line" },
+        { "type": "textarea", "id": "guarantee", "label": "Guarantee" }
+      ]
+    }
+  ],
+  "presets": [ { "name": "Pre-sell landing" } ]
+}
+{% endschema %}

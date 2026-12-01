@@ -1,0 +1,334 @@
+{
+  "page": "Body lotion pre-sell landing (6-ingredient base)",
+  "product": {
+    "handle": "coconut-lotion",
+    "defaultScent": "Coconut Breeze",
+    "defaultUnits": 2,
+    "unitNoun": "bottle",
+    "unitNounPlural": "bottles",
+    "freeShippingMin": 45,
+    "tiers": [
+      {
+        "handle": "coconut-lotion",
+        "units": 1
+      },
+      {
+        "handle": "coconut-lotion-2-pack",
+        "units": 2
+      },
+      {
+        "handle": "coconut-lotion-4-pack",
+        "units": 4
+      }
+    ],
+    "recordedPrices": {
+      "1": 30,
+      "2": 56,
+      "4": 90,
+      "checkedOn": "2026-12-01",
+      "note": "Read from Shopify Admin on checkedOn. The page shows live prices; these only back the static copy that depends on them (two or more ship free; buy 3 get the 4th free)."
+    }
+  },
+  "eyebrow": "Read the label",
+  "headline": "A body lotion built on 6 simple ingredients. Most lotions use 20 or more.",
+  "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Ours starts from 6 you can read in one breath: spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract and red palm oil.",
+  "hero": {
+    "kind": "image",
+    "key": "hero",
+    "alt": "Coconut Breeze body lotion beside a magnifying glass over its short ingredient list"
+  },
+  "heroPoints": [
+    "Sinks in within minutes, without a greasy film.",
+    "Gentle enough for the whole family, kids included.",
+    "No synthetic fragrance, no parabens, no silicones."
+  ],
+  "pricePerLabel": "a bottle",
+  "heroOffer": "Buy 3, get the 4th free",
+  "cta": "Choose your pack",
+  "heroMeta": "30-day money-back guarantee. Ships in 1-2 business days.",
+  "trust": [
+    "Made in the USA in small batches",
+    "Organic coconut oil and jojoba",
+    "30-day refund, no need to send it back",
+    "Free US shipping over $45"
+  ],
+  "steps": {
+    "heading": "What changes when you switch",
+    "items": [
+      {
+        "label": "Now",
+        "title": "A label you can’t read",
+        "body": "Most body lotions list 20 or more ingredients, and most of the names are hard to pronounce."
+      },
+      {
+        "label": "The switch",
+        "title": "Six ingredients you can name",
+        "body": "Spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract and red palm oil. Scented versions add their scent on top."
+      },
+      {
+        "label": "After",
+        "title": "Soft skin, no greasy film",
+        "body": "It sinks in within minutes, so you can get dressed right after."
+      }
+    ]
+  },
+  "reasons": [
+    {
+      "n": 1,
+      "title": "You can read the whole label.",
+      "body": "Our lotion starts from a 6-ingredient base: purified spring water plus five organic ingredients, virgin coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract and red palm oil. Scented versions add their scent on top, and Pure Unscented is the base alone. A popular drugstore coconut lotion lists 34 ingredients.",
+      "media": {
+        "kind": "video",
+        "key": "video-label"
+      }
+    },
+    {
+      "n": 2,
+      "title": "It sinks in without a greasy film.",
+      "body": "Coconut oil and jojoba soak in within minutes instead of sitting on top of your skin, so it feels soft, not slick. Reviewers keep coming back to how quickly it absorbs.",
+      "media": {
+        "kind": "video",
+        "key": "video-absorb"
+      }
+    },
+    {
+      "n": 3,
+      "title": "Gentle enough for the whole family.",
+      "body": "With six ingredients there is nothing on the label you need to look up, which is why parents reach for it after bath time. Pure Unscented has no fragrance added at all, for anyone who reacts to scent.",
+      "media": {
+        "kind": "image",
+        "key": "rich"
+      }
+    },
+    {
+      "n": 4,
+      "title": "The scent comes from the ingredients, not added fragrance.",
+      "body": "Coconut Breeze gets its light coconut scent from organic coconut oil extract, and Lavender & Rose uses organic essential oils. Pure Unscented has nothing added. No synthetic fragrance and no parabens.",
+      "media": {
+        "kind": "video",
+        "key": "video-scent"
+      }
+    },
+    {
+      "n": 5,
+      "title": "Try it for 30 days.",
+      "body": "If you don’t love it, email us within 30 days and we will refund you. You don’t have to send the bottle back.",
+      "media": {
+        "kind": "image",
+        "key": "vacation"
+      }
+    }
+  ],
+  "labelCompare": {
+    "heading": "Read both labels",
+    "oursTitle": "Our 6-ingredient base",
+    "oursNote": "Coconut Breeze adds organic coconut oil extract for its scent.",
+    "theirsTitle": "A popular drugstore coconut lotion: 34 ingredients"
+  },
+  "ourLabel": [
+    "purified spring water",
+    "organic virgin coconut oil",
+    "organic jojoba",
+    "organic plant-based emulsifying wax",
+    "organic grapefruit seed extract",
+    "organic red palm oil"
+  ],
+  "theirLabel": {
+    "ingredients": [
+      "Water (aqua)",
+      "cocos nucifera (coconut) fruit extract",
+      "butyrospermum parkii (shea) butter",
+      "cetyl alcohol",
+      "palmitic acid",
+      "isopropyl myristate",
+      "propylene glycol",
+      "stearic acid",
+      "cocos nucifera (coconut) oil",
+      "tocopherol",
+      "tocopheryl acetate",
+      "coffea robusta seed extract",
+      "gardenia tahitensis flower extract",
+      "prunus amygdalus dulcis (sweet almond) oil",
+      "macadamia ternifolia seed oil",
+      "aloe barbadensis leaf juice",
+      "theobroma cacao (cocoa) seed butter",
+      "squalane",
+      "leuconostoc/radish root ferment filtrate",
+      "citric acid",
+      "glycerin",
+      "ethylhexylglycerin",
+      "potassium sorbate",
+      "carbomer",
+      "sodium benzoate",
+      "tetrasodium edta",
+      "aminomethyl propanol",
+      "peg-40 stearate",
+      "stearyl alcohol",
+      "phenoxyethanol",
+      "fragrance (parfum)",
+      "benzyl benzoate",
+      "coumarin",
+      "benzyl alcohol"
+    ],
+    "product": "Coconut Oil Formula body lotion (sold now as Coconut Hydrate Daily Body Lotion), 13.5 fl oz",
+    "sourceUrl": "https://www.vitacost.com/products/palmer-s-coconut-hydrate-daily-body-lotion-13-5-fl-oz-400-ml-106654",
+    "manufacturerUrl": "https://palmers.com/products/coconut-oil-body-lotion",
+    "sourceNote": "The manufacturer page lists only key ingredients, so the full label is copied word for word from the retailer listing.",
+    "checkedOn": "2026-10-19"
+  },
+  "midCta": "Choose your pack",
+  "reviewsHeading": "What customers say",
+  "reviews": [
+    {
+      "quote": "This is the perfect moisturizer for my kids in the summer. It absorbs quickly yet is effective all day. It doesn't irritate their skin further like other lotions do. I even use on their faces. Absolutely recommend all Real Skin Care products!",
+      "name": "Nicole H.",
+      "judgemeId": 759720336,
+      "verified": true,
+      "judgemeVerified": "verified-purchase"
+    },
+    {
+      "quote": "I usually prefer creams over lotions but really like this lotion. It absorbs quickly, is not greasy like some lotions can be, and has a great scent. The scent is not over powering and is just the right amount of fragrance for me",
+      "name": "Mike G.",
+      "judgemeId": 593827114,
+      "verified": false,
+      "judgemeVerified": "email"
+    },
+    {
+      "quote": "The lotion is not runny or too thick, just in between. The scent is the same as the lip balm, very warm and soft. I love using this after a day at the beach to keep the beach vibes going. My skin feels so soft after putting it on.",
+      "name": "Laurel E.",
+      "judgemeId": 514327198,
+      "verified": true,
+      "judgemeVerified": "buyer"
+    }
+  ],
+  "faq": {
+    "heading": "Questions people ask first",
+    "items": [
+      {
+        "q": "Will a coconut oil lotion leave me greasy?",
+        "a": "No. It is a lotion built on coconut oil and jojoba, not straight oil, and it sinks in within minutes."
+      },
+      {
+        "q": "Why does the texture change between bottles?",
+        "a": "Virgin coconut oil firms up below about 76°F, so the lotion is thicker in a cool room and looser in a warm one. Give the bottle a shake if it has been stored cool."
+      },
+      {
+        "q": "Is Pure Unscented really unscented?",
+        "a": "No fragrance is added. You may notice a faint coconut and jojoba scent from the ingredients themselves, and it fades within minutes."
+      },
+      {
+        "q": "How is it preserved without parabens?",
+        "a": "Organic grapefruit seed extract is our natural preservative, which is part of why the label stays this short."
+      },
+      {
+        "q": "Why is the lotion slightly tinted?",
+        "a": "The color comes from unrefined red palm oil. It does not transfer to skin or clothing."
+      },
+      {
+        "q": "How long does a bottle last?",
+        "a": "About a month of daily use. A small amount covers more than you expect."
+      }
+    ]
+  },
+  "guarantee": "30-day money-back guarantee. Don’t love it? Email us and we will refund you, no need to send it back.",
+  "buyBox": {
+    "image": {
+      "key": "bottle"
+    },
+    "closingHeading": "Six ingredients. Read the label, then decide.",
+    "closingBody": "Pick a pack. Two or more bottles ship free in the US.",
+    "title": "Moisturizing Body Lotion, 8oz",
+    "scentLabel": "Scent",
+    "packLabel": "Choose your pack",
+    "offerFreeTemplate": "Buy [paid], get [free] free",
+    "offerSaveTemplate": "Save [pct]%",
+    "freeShippingLabel": "Free shipping",
+    "ctaTemplate": "Add [qty] [unit] to cart · [price]",
+    "ctaFallback": "Add to cart",
+    "shipping": "Ships in 1-2 business days. Free US shipping on orders over $45."
+  },
+  "videos": {
+    "video-label": {
+      "submissionId": "submission_1893685c-d2c4-4cca-808a-f7767f105f51",
+      "creator": "Marvin Aboagye",
+      "trim": {
+        "start": 0,
+        "end": 9
+      },
+      "burnedInCaptions": true,
+      "caption": "Spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract, red palm oil.",
+      "alt": "Creator holding a bottle of Pure Unscented body lotion and naming its six ingredients",
+      "transcript": "Spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract, red palm oil. You guys thought I was going to keep going? Instead of putting ingredients you can't pronounce on your body, get you a lotion that only has six ingredients, all natural. Real Skin Care lotion is homemade and it's built on coconut oil. It's safe for your whole family to use. If you want an unscented lotion with all organic ingredients, get Real Skin Care."
+    },
+    "video-absorb": {
+      "submissionId": "submission_96bc8e16-b1f3-4429-a1cb-de31715d6082",
+      "creator": "Jessica Kieper",
+      "trim": {
+        "start": 0,
+        "end": 12
+      },
+      "burnedInCaptions": false,
+      "caption": "It feels soft and silky and absorbs in minutes.",
+      "alt": "Creator pumping Coconut Breeze body lotion into her hand and rubbing it in",
+      "transcript": "Have you ever actually looked at the ingredients in your lotion? I love that Real Skin Care keeps it simple. There are 6 ingredients plus essential oils. It feels soft and silky and absorbs in minutes. I also love supporting small companies. It's made here in the USA in small batches."
+    },
+    "video-scent": {
+      "submissionId": "submission_3a8624ce-78a9-497c-b956-7d798b7e013e",
+      "creator": "Sierra Swinney",
+      "trim": {
+        "start": 8,
+        "end": 17
+      },
+      "burnedInCaptions": true,
+      "caption": "It’s made with just six base ingredients and organic essential oils.",
+      "alt": "Creator outdoors smoothing Lavender & Rose body lotion onto her hands",
+      "transcript": "Ladies, I'm going to show you the last lotion you'll ever need. And with the change of seasons and the colder weather, my skin is already incredibly dry. I'm so glad I found Real Skin Care's lotion. It's made with just six base ingredients and organic essential oils, which is exactly what I need. And it allows me to continue spending time outside. So if your skin is craving the moisture it needs to go check out Real Skin Care. I've left the link below."
+    }
+  },
+  "images": {
+    "hero": {
+      "source": "trybe",
+      "submissionId": "submission_18f0f6e5-f22a-4d17-9ba2-f0c0443b252f",
+      "creator": "Everitt Moder",
+      "note": "Approved Trybe static (Coconut Breeze lotion), cropped below its baked-in headline. The magnified list is the Coconut Breeze label: the 6-ingredient base plus organic coconut oil extract.",
+      "crop": {
+        "y": 400,
+        "h": 1300
+      },
+      "alt": "Coconut Breeze body lotion beside a magnifying glass over its short ingredient list"
+    },
+    "rich": {
+      "source": "trybe",
+      "submissionId": "submission_ad2cb047-bdce-4dce-8698-2a0cd471fafd",
+      "creator": "Everitt Moder",
+      "note": "Approved Trybe static, cropped below its baked-in headline",
+      "crop": {
+        "y": 520,
+        "h": 1100
+      },
+      "alt": "Bottle of Coconut Breeze body lotion lying on a swirl of lotion"
+    },
+    "vacation": {
+      "source": "trybe",
+      "submissionId": "submission_65193aeb-f598-4efd-b59b-f862a3328168",
+      "creator": "Everitt Moder",
+      "note": "Approved Trybe static, cropped below its baked-in headline",
+      "crop": {
+        "y": 420,
+        "h": 1176
+      },
+      "alt": "Bottle of Coconut Breeze body lotion among palm leaves and fresh coconut"
+    },
+    "bottle": {
+      "source": "trybe",
+      "submissionId": "submission_d7e1a1f9-3d15-4c63-bb43-184094cb2af7",
+      "creator": "Everitt Moder",
+      "note": "Approved Trybe static, cropped below its baked-in headline",
+      "crop": {
+        "y": 440,
+        "h": 1400
+      },
+      "alt": "Bottle of Coconut Breeze body lotion between halved coconuts"
+    }
+  }
+}
