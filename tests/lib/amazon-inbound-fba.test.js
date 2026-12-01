@@ -344,6 +344,16 @@ for (const status of ['ERRORED', 'VOIDED']) {
   });
 }
 
+for (const status of ['ERRORED', 'VOIDED']) {
+  test(`a ${status} plan whose create failed (record still claimed) is dropped and a fresh plan created`, async () => {
+    const { amz, deps, rec, persist } = setup({ record: { planId: PLAN, step: 'claimed' }, planStatus: status });
+    await bookFba({ record: rec, items: ITEMS, config, deps, persist });
+    assert.deepEqual(rec.failedPlanIds, [PLAN]);
+    assert.ok(amz.calls.some((c) => c.method === 'POST' && c.path === `${V}/inboundPlans`));
+    assert.equal(rec.step, 'confirmed');
+  });
+}
+
 test('a recorded ACTIVE plan resumes normally after the status read', async () => {
   const { amz, deps, rec, persist } = setup({ record: { planId: PLAN, step: 'plan_created' } });
   const out = await bookFba({ record: rec, items: ITEMS, config, deps, persist });
