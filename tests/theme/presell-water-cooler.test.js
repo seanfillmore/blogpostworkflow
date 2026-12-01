@@ -115,5 +115,27 @@ test('publish target ships only the new template plus the unchanged shared files
   const keys = t.files.map((f) => f.key);
   assert.ok(keys.includes('templates/page.presell-water-cooler.json'));
   assert.ok(!keys.includes('templates/page.presell-cream.json'), 'must never rewrite the cream template');
-  assert.equal(t.files.find((f) => f.key === 'templates/page.presell-water-cooler.json').before, null);
+  // Live since 2026-10-25, so its expected "before" is the version on main.
+  assert.equal(t.files.find((f) => f.key === 'templates/page.presell-water-cooler.json').before, 'origin/main');
+});
+
+// The live free-shipping bar: General profile, Domestic, Standard $0 when
+// TOTAL_PRICE >= 45 (read from Shopify 2026-10-31). The buy box tells a
+// one-jar shopper that a second jar ships free, so that has to stay TRUE.
+// (Moved here from presell-cream-copy.test.js when the cream page moved to the
+// landing layout on 2026-12-01.)
+const FREE_SHIPPING_MIN = 45;
+test('the free-shipping line is true at every quantity', () => {
+  const c = load();
+  const unit = Number(c.product.price.replace(/[^0-9.]/g, ''));
+  const pack = Number(c.product.packPriceToken.replace(/[^0-9.]/g, ''));
+  const b = c.buyBox;
+  assert.ok(unit < FREE_SHIPPING_MIN, 'one jar is under the bar, so the single line must not say it ships free');
+  assert.doesNotMatch(b.shipping.replace(/second jar for free shipping/i, ''), /free/i);
+  assert.match(b.shipping, /second jar for free shipping/i);
+  assert.ok(unit * 2 >= FREE_SHIPPING_MIN, 'two jars must clear the bar for "a second jar ships free"');
+  assert.ok(pack >= FREE_SHIPPING_MIN, 'the pack must clear the bar');
+  assert.match(b.shippingMulti, /free US shipping/i);
+  assert.match(b.shippingPack, /free US shipping/i);
+  for (const s of [b.shipping, b.shippingMulti, b.shippingPack]) assert.doesNotMatch(s, /—/);
 });

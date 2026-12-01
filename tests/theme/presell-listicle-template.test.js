@@ -1,8 +1,10 @@
-// tests/theme/presell-cream-template.test.js
+// tests/theme/presell-listicle-template.test.js
 //
-// Pins the shipped Coconut Moisturizer pre-sell page: the section
+// Pins the listicle pre-sell section and the page still built on it, the water
+// cooler page (the cream page moved to sections/presell-landing.liquid on
+// 2026-12-01; see tests/theme/presell-landing.test.js). Pins the section
 // (theme/sections/presell-listicle.liquid) and the template that feeds it
-// (theme/templates/page.presell-cream.json).
+// (theme/templates/page.presell-water-cooler.json).
 //
 // The copy gate (presell-cream-copy.test.js) only covers what ships if the
 // template's text IS content.json's text. So this test maps every setting of
@@ -26,13 +28,13 @@ import { checkSeoCopyFields } from '../../lib/seo-copy-health-gate.js';
 import {
   buildTemplate,
   serialize,
-  TEMPLATE_PATH,
+  PAGES,
 } from '../../scripts/presell/build-cream-template.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const content = JSON.parse(readFileSync(join(ROOT, 'data/presell/coconut-cream/content.json'), 'utf8'));
-const media = JSON.parse(readFileSync(join(ROOT, 'data/presell/coconut-cream/media.json'), 'utf8'));
-const TEMPLATE_FILE = join(ROOT, 'theme/templates/page.presell-cream.json');
+const content = JSON.parse(readFileSync(join(ROOT, 'data/presell/water-cooler/content.json'), 'utf8'));
+const media = JSON.parse(readFileSync(join(ROOT, 'data/presell/water-cooler/media.json'), 'utf8'));
+const TEMPLATE_FILE = join(ROOT, 'theme/templates/page.presell-water-cooler.json');
 const SECTION_FILE = join(ROOT, 'theme/sections/presell-listicle.liquid');
 const CSS_FILE = join(ROOT, 'theme/assets/presell.css');
 
@@ -207,8 +209,8 @@ test('every <video> is lazy: muted loop playsinline preload=none, poster, data-s
 
 // ── Buy box contract (Task 3) ────────────────────────────────────────────────
 
-test('buy box defaults to Coconut Breeze, variant 44179428475050', () => {
-  assert.equal(section().settings.default_variant_id, '44179428475050');
+test('buy box defaults to Pure Unscented, variant 45828182114474 (the jar in the water cooler ad)', () => {
+  assert.equal(section().settings.default_variant_id, '45828182114474');
   assert.equal(section().settings.product_handle, 'coconut-moisturizer');
 });
 
@@ -278,7 +280,7 @@ test('copy hardcoded in the section is clean too', () => {
 // ── Serialization ───────────────────────────────────────────────────────────
 
 test('the build script reproduces the template byte for byte, with \\/ escaping', () => {
-  assert.equal(TEMPLATE_PATH, 'theme/templates/page.presell-cream.json');
+  assert.equal(PAGES['water-cooler'].template, 'theme/templates/page.presell-water-cooler.json');
   const built = serialize(buildTemplate(content, media));
   assert.equal(built, raw(), 'template drifted from the build; re-run the build script');
   assert.ok(raw().includes('https:\\/\\/cdn.shopify.com'), '\\/ escaping');
@@ -367,18 +369,6 @@ test('video posters are requested at width=640, not full size (they load before 
 
 const buyBoxMarkup = () => markup().match(/{%-?\s*when 'buy-box'\s*-?%}([\s\S]*?){%-?\s*endcase\s*-?%}/)[1];
 
-test('the buy-box image is the open jar; reason 4 is the breeze image', () => {
-  assert.equal(content.buyBox.image.key, 'jar-open');
-  const bb = blocks().find((b) => b.type === 'buy-box');
-  assert.match(bb.settings.image_url, /presell-cream-jar-open\.jpg/);
-  assert.ok(Number.isInteger(bb.settings.image_width) && Number.isInteger(bb.settings.image_height));
-  assert.equal(content.reasons[3].media.key, 'breeze');
-  assert.equal(content.reasons[3].media.kind, 'image');
-  const r4 = blocks().filter((b) => b.type === 'reason')[3];
-  assert.match(r4.settings.media_url, /presell-cream-breeze\.jpg/);
-  assert.match(content.images.breeze.submissionId, /^submission_f21e1811-/);
-});
-
 test('the buy-box image is rendered from settings with width/height, lazy, alt', () => {
   const bb = buyBoxMarkup();
   const img = bb.match(/<img\b[^>]*class="presell-buy-img"[^>]*>/);
@@ -442,68 +432,10 @@ test('the quantity stepper is accessible and bounded', () => {
   assert.equal(content.buyBox.maxQuantity, 3);
 });
 
-test('media.json records dimensions for the buy-box and breeze images', () => {
-  for (const k of ['jar-open', 'breeze']) {
-    assert.ok(Number.isInteger(media[k].width) && Number.isInteger(media[k].height), k);
-    assert.match(media[k].url, /^https:\/\/cdn\.shopify\.com\//);
-  }
-  assert.ok(media.breeze.width <= 1200);
-  assert.match(media.breeze.signature, /submission_f21e1811-/);
-});
-
-test('search-matched headlines: built into the template and read only through an allowlisted ?v= key', () => {
-  const t = readFileSync(new URL('../../theme/templates/page.presell-cream.json', import.meta.url), 'utf8');
-  assert.match(t, /"headline_variants": "coconut \| 5 reasons/);
-  const sec = readFileSync(new URL('../../theme/sections/presell-listicle.liquid', import.meta.url), 'utf8');
-  assert.match(sec, /\[\?&\]v=\(\[a-z0-9-\]\{1,32\}\)/);
-  assert.match(sec, /textContent = f\[1\]/); // never innerHTML
-  assert.doesNotMatch(sec, /innerHTML\s*=\s*f\[/);
-  // the scent preselect runs before presell-buy.js (deferred) binds
-  assert.ok(sec.indexOf('window.__presellScent) {') < sec.indexOf("'presell-buy.js' | asset_url"));
-});
-
-test('headline swap script: a known ?v= swaps the h1 and names the scent; unknown or absent changes nothing', () => {
-  const sec = readFileSync(new URL('../../theme/sections/presell-listicle.liquid', import.meta.url), 'utf8');
-  const block = sec.match(/<script>\s*\/\* Search-matched headline[\s\S]*?<\/script>/)[0];
-  const setting = template().sections.main.settings.headline_variants;
-  const src = block.replace(/^<script>|<\/script>$/g, '').replace('{{ section.settings.headline_variants | json }}', JSON.stringify(setting));
-  const run = (search) => {
-    const h = { textContent: 'ORIGINAL' };
-    const win = {};
-    new Function('location', 'document', 'window', src)({ search }, { querySelector: () => h }, win);
-    return { headline: h.textContent, scent: win.__presellScent };
-  };
-  assert.deepEqual(run('?v=unscented&utm_source=google'), { headline: content.headlineVariants.find((v) => v.key === 'unscented').headline, scent: 'Pure Unscented' });
-  assert.equal(run('?utm_source=google&v=coconut').scent, 'Coconut Breeze');
-  assert.equal(run('?v=thick').scent, '');
-  assert.deepEqual(run(''), { headline: 'ORIGINAL', scent: undefined });
-  assert.deepEqual(run('?v=nope'), { headline: 'ORIGINAL', scent: undefined });
-  assert.deepEqual(run('?v=<script>'), { headline: 'ORIGINAL', scent: undefined });
-});
-
-test('image swap: the unscented variant shows the Pure Unscented photos; non-CDN URLs are ignored', () => {
-  const sec = readFileSync(new URL('../../theme/sections/presell-listicle.liquid', import.meta.url), 'utf8');
-  const h1 = sec.match(/<script>\s*\/\* Search-matched headline[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g, '');
-  const heroSwap = sec.match(/<script>\s*\/\* Swap the hero[\s\S]*?<\/script>/)[0].replace(/^<script>|<\/script>$/g, '');
-  const run = (setting, search) => {
-    const win = {};
-    const img = { srcset: 'OLD', src: 'OLD', alt: 'OLD' };
-    const doc = { querySelector: (q) => (q.includes('hero-img') ? img : { textContent: '' }) };
-    new Function('location', 'document', 'window', h1.replace('{{ section.settings.headline_variants | json }}', JSON.stringify(setting)))({ search }, doc, win);
-    new Function('document', 'window', heroSwap)(doc, win);
-    return { img, images: win.__presellImages };
-  };
-  const setting = template().sections.main.settings.headline_variants;
-  const u = content.headlineVariants.find((v) => v.key === 'unscented');
-  const r = run(setting, '?v=unscented');
-  assert.equal(r.img.src, u.heroImage + '&width=900');
-  assert.match(r.img.srcset, /presell-cream-hero-unscented\.jpg\?v=\d+&width=1200 1200w$/);
-  assert.equal(r.img.alt, u.heroAlt);
-  assert.equal(r.images.buy, u.buyImage);
-  assert.equal(run(setting, '?v=thick').img.src, 'OLD', 'a variant without photos keeps the default');
-  const evil = run('x | H | | https://evil.example/a.jpg | javascript:alert(1)', '?v=x');
-  assert.equal(evil.img.src, 'OLD');
-  assert.deepEqual(evil.images, { hero: '', buy: '', heroAlt: '', buyAlt: '' });
+test('media.json records dimensions for the buy-box image', () => {
+  const k = content.buyBox.image.key;
+  assert.ok(Number.isInteger(media[k].width) && Number.isInteger(media[k].height), k);
+  assert.match(media[k].url, /^https:\/\/cdn\.shopify\.com\//);
 });
 
 test('every schema setting label fits Shopify\'s 70-character limit', () => {

@@ -25,7 +25,10 @@
 // uploaded mp4, not one of Shopify's (larger) transcoded renditions.
 //
 // Usage:
-//   node scripts/presell/prepare-cream-media.mjs [--apply] [--force] [--work <dir>]
+//   node scripts/presell/prepare-cream-media.mjs [--page coconut-cream|coconut-lotion] [--apply] [--force] [--work <dir>]
+//
+// --page picks data/presell/<page>/ (default coconut-cream). Uploaded files are
+// named presell-<short>-<key>.* (cream, lotion).
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +37,10 @@ import { execFileSync } from 'node:child_process';
 import { listSubmissions } from '../../lib/trybe.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const DIR = join(ROOT, 'data', 'presell', 'coconut-cream');
+const PAGE_ARG = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'coconut-cream';
+const SHORT = { 'coconut-cream': 'cream', 'coconut-lotion': 'lotion' }[PAGE_ARG];
+if (!SHORT) { console.error(`unknown --page ${PAGE_ARG}`); process.exit(2); }
+const DIR = join(ROOT, 'data', 'presell', PAGE_ARG);
 const CONTENT = join(DIR, 'content.json');
 const MEDIA = join(DIR, 'media.json');
 const FFMPEG = process.env.FFMPEG || (existsSync('/usr/local/bin/ffmpeg') ? '/usr/local/bin/ffmpeg' : 'ffmpeg');
@@ -49,7 +55,7 @@ const CRF_LADDER = [26, 28, 30, 32, 34, 36];
 const args = process.argv.slice(2);
 const APPLY = args.includes('--apply');
 const FORCE = args.includes('--force');
-const WORK = args.includes('--work') ? args[args.indexOf('--work') + 1] : join(tmpdir(), 'presell-cream-media');
+const WORK = args.includes('--work') ? args[args.indexOf('--work') + 1] : join(tmpdir(), `presell-${SHORT}-media`);
 
 function readEnv() {
   const env = {};
@@ -139,8 +145,8 @@ async function main() {
     if (!FORCE && existing[key]?.signature === sig) { plan.push({ key, kind: 'video', skip: true }); continue; }
     const ext = asset(v.submissionId).split('?')[0].split('.').pop();
     const src = await download(asset(v.submissionId), join(WORK, `${key}-src.${ext}`));
-    const clip = join(WORK, `presell-cream-${key}.mp4`);
-    const poster = join(WORK, `presell-cream-${key}-poster.jpg`);
+    const clip = join(WORK, `presell-${SHORT}-${key}.mp4`);
+    const poster = join(WORK, `presell-${SHORT}-${key}-poster.jpg`);
     const { bytes, crf } = encodeClip(src, clip, v.trim);
     const posterBytes = posterFrom(src, poster, v.trim.start);
     plan.push({ key, kind: 'video', sig, clip, poster, bytes, crf, posterBytes, alt: v.alt });
@@ -161,7 +167,7 @@ async function main() {
       continue;
     }
     const src = await download(asset(img.submissionId), join(WORK, `${key}-src.img`));
-    const out = join(WORK, `presell-cream-${key}.jpg`);
+    const out = join(WORK, `presell-${SHORT}-${key}.jpg`);
     const bytes = prepareImage(src, out, img.crop);
     plan.push({ key, kind: 'image', sig, file: out, bytes, alt: img.alt, ...dimensions(out) });
   }

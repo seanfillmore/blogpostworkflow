@@ -1,0 +1,65 @@
+{
+  "video-label": {
+    "url": "https://cdn.shopify.com/videos/c/o/v/930bd9d6c935437099da32ac5a2af5bd.mp4",
+    "poster": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-video-label-poster.jpg?v=1796136976",
+    "kind": "video",
+    "fileId": "gid://shopify/Video/46654978752682",
+    "posterFileId": "gid://shopify/MediaImage/46654982029482",
+    "bytes": 882624,
+    "signature": "{\"id\":\"submission_1893685c-d2c4-4cca-808a-f7767f105f51\",\"trim\":{\"start\":0,\"end\":9},\"crop\":null}"
+  },
+  "video-absorb": {
+    "url": "https://cdn.shopify.com/videos/c/o/v/a7eee893f1924f2e972c6cef9c571812.mp4",
+    "poster": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-video-absorb-poster.jpg?v=1796137001",
+    "kind": "video",
+    "fileId": "gid://shopify/Video/46654983930026",
+    "posterFileId": "gid://shopify/MediaImage/46654994186410",
+    "bytes": 1427140,
+    "signature": "{\"id\":\"submission_96bc8e16-b1f3-4429-a1cb-de31715d6082\",\"trim\":{\"start\":0,\"end\":12},\"crop\":null}"
+  },
+  "video-scent": {
+    "url": "https://cdn.shopify.com/videos/c/o/v/2b49a057d724430aab30f8701cab8fb0.mp4",
+    "poster": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-video-scent-poster.jpg?v=1796137027",
+    "kind": "video",
+    "fileId": "gid://shopify/Video/46654997692586",
+    "posterFileId": "gid://shopify/MediaImage/46655000641706",
+    "bytes": 1072218,
+    "signature": "{\"id\":\"submission_3a8624ce-78a9-497c-b956-7d798b7e013e\",\"trim\":{\"start\":8,\"end\":17},\"crop\":null}"
+  },
+  "hero": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-hero.jpg?v=1796137031",
+    "kind": "image",
+    "fileId": "gid://shopify/MediaImage/46655001264298",
+    "bytes": 227566,
+    "width": 1080,
+    "height": 1218,
+    "signature": "{\"id\":\"submission_18f0f6e5-f22a-4d17-9ba2-f0c0443b252f\",\"trim\":null,\"crop\":{\"y\":400,\"h\":1300}}"
+  },
+  "rich": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-rich.jpg?v=1796137034",
+    "kind": "image",
+    "fileId": "gid://shopify/MediaImage/46655003623594",
+    "bytes": 76769,
+    "width": 941,
+    "height": 1100,
+    "signature": "{\"id\":\"submission_ad2cb047-bdce-4dce-8698-2a0cd471fafd\",\"trim\":null,\"crop\":{\"y\":520,\"h\":1100}}"
+  },
+  "vacation": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-vacation.jpg?v=1796137038",
+    "kind": "image",
+    "fileId": "gid://shopify/MediaImage/46655007654058",
+    "bytes": 235658,
+    "width": 941,
+    "height": 1176,
+    "signature": "{\"id\":\"submission_65193aeb-f598-4efd-b59b-f862a3328168\",\"trim\":null,\"crop\":{\"y\":420,\"h\":1176}}"
+  },
+  "bottle": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-bottle.jpg?v=1796137041",
+    "kind": "image",
+    "fileId": "gid://shopify/MediaImage/46655010898090",
+    "bytes": 134436,
+    "width": 1080,
+    "height": 1350,
+    "signature": "{\"id\":\"submission_d7e1a1f9-3d15-4c63-bb43-184094cb2af7\",\"trim\":null,\"crop\":{\"y\":440,\"h\":1400}}"
+  }
+}

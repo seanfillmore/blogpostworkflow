@@ -1,25 +1,55 @@
 {
   "sections": {
     "main": {
-      "type": "presell-listicle",
+      "type": "presell-landing",
       "settings": {
-        "eyebrow": "Winter skin",
-        "headline": "5 reasons people are switching to a body cream with a 7-ingredient base this winter",
+        "eyebrow": "Read the label",
+        "headline": "A body cream built on 7 simple ingredients. Most lotions use 20 or more.",
         "headline_variants": "coconut | 5 reasons people are switching to a coconut body cream with a 7-ingredient base | Coconut Breeze\nunscented | 5 reasons people are switching to an unscented body cream with just 7 ingredients | Pure Unscented | https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-hero-unscented.jpg?v=1794108990 | https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-jar-unscented.jpg?v=1794108993 | Hands holding a jar of Real Skin Care Pure Unscented moisturizing body cream | Jar of Pure Unscented body cream on wood slices beside a plant\nthick | 5 reasons people are switching to a thick body cream for dry winter skin",
-        "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from a 7-ingredient base you can read in one breath, and one 4oz jar is $28. Here is why people are making the switch.",
+        "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from 7 you can read in one breath, in a thick cream made for the spots that get dry first.",
         "hero_image": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-hero.jpg?v=1792447620",
         "hero_alt": "Real Skin Care Coconut Breeze moisturizing body cream, open jar beside fresh coconut",
+        "hero_width": 941,
+        "hero_height": 1000,
+        "hero_points": "Thick enough for heels, hands and elbows.\nGoes on like butter and works in without a slick film.\nNo synthetic fragrance, no parabens, no silicones.",
+        "price_per_label": "a jar",
+        "hero_offer": "Buy 3, get the 4th free",
+        "cta": "Choose your pack",
+        "hero_meta": "30-day money-back guarantee. Ships in 1-2 business days.",
         "product_handle": "coconut-moisturizer",
-        "default_variant_id": "44179428475050",
         "default_scent": "Coconut Breeze",
-        "price_token": "$28",
-        "pack_handle": "coconut-moisturizer-4-pack",
-        "pack_count": 4,
-        "quantity_token": "2",
-        "total_token": "$56",
-        "pack_price_token": "$84"
+        "tier_handles": "coconut-moisturizer,coconut-moisturizer-2-pack,coconut-moisturizer-4-pack",
+        "tier_units": "1,2,4",
+        "default_units": 2,
+        "unit_noun": "jar",
+        "unit_noun_plural": "jars",
+        "free_shipping_min": 45
       },
       "blocks": {
+        "trust": {
+          "type": "trust",
+          "settings": {
+            "item_1": "Made in the USA in small batches",
+            "item_2": "Organic coconut oil and beeswax",
+            "item_3": "30-day refund, no need to send it back",
+            "item_4": "Free US shipping over $45"
+          }
+        },
+        "steps": {
+          "type": "steps",
+          "settings": {
+            "heading": "What changes when you switch",
+            "label_1": "Now",
+            "title_1": "A label you can’t read",
+            "body_1": "Most lotions list 20 or more ingredients, and most of the names are hard to pronounce.",
+            "label_2": "The switch",
+            "title_2": "Seven ingredients you can name",
+            "body_2": "Spring water, coconut oil, plant-based emulsifying wax, palm stearic, grapefruit seed extract, beeswax and red palm oil. Scented versions add their scent on top.",
+            "label_3": "After",
+            "title_3": "A thick cream that goes a long way",
+            "body_3": "A small scoop covers a lot of skin, and one jar lasts about a month of nightly use."
+          }
+        },
         "reason-1": {
           "type": "reason",
           "settings": {
@@ -73,22 +103,25 @@
             "captions_burned_in": true
           }
         },
+        "cta": {
+          "type": "cta",
+          "settings": {
+            "label": "Choose your pack"
+          }
+        },
         "reviews": {
           "type": "reviews",
           "settings": {
             "heading": "What customers say",
             "quote_1": "I'm obsessed with all things Real Skin Care. This is THE moisturizer for Wisconsin winters for my whole family. It's long lasting and doesn't feel greasy. We use it all over and love it!",
             "name_1": "Nicole H.",
+            "verified_1": true,
             "quote_2": "Incredibly soft. Doesn’t make you feel greasy or sticky after use. It makes you feel incredibly moisturized.",
             "name_2": "Ella M.",
+            "verified_2": true,
             "quote_3": "The smell is perfect & it just glides onto the skin like butter! It doesnt leave a greasy residue like some other brands!",
-            "name_3": "Mellisa H."
-          }
-        },
-        "cta": {
-          "type": "cta",
-          "settings": {
-            "label": "Get Coconut Breeze, $28"
+            "name_3": "Mellisa H.",
+            "verified_3": true
           }
         },
         "reason-4": {
@@ -113,51 +146,58 @@
             "media_alt": "A customer smoothing body cream onto her arm"
           }
         },
-        "notes": {
-          "type": "notes",
+        "faq": {
+          "type": "faq",
           "settings": {
-            "note_1": "Beeswax firms up in the cold. Warm a little between your fingers and it spreads easily.",
-            "note_2": "Real coconut oil can separate a little in the jar. That is normal, and a quick stir brings it back together."
+            "heading": "Questions people ask first",
+            "q_1": "Why is this cream so thick?",
+            "a_1": "It is closer to a balm than a pump cream. Beeswax and palm stearic give it body. Warm a little between your fingers and it softens right away.",
+            "q_2": "Why does it firm up in cold weather?",
+            "a_2": "Beeswax and coconut oil both firm up below about 76°F. Warm a small amount between your fingers and it spreads easily.",
+            "q_3": "Why does it look separated?",
+            "a_3": "Real coconut oil can separate a little in the jar. That is normal, and a quick stir brings it back together.",
+            "q_4": "Is Pure Unscented really fragrance-free?",
+            "a_4": "No essential oils or fragrance are added. You may notice a faint scent of beeswax and coconut from the ingredients themselves.",
+            "q_5": "Why is the cream tinted?",
+            "a_5": "The color comes from unrefined red palm oil. Pure Unscented has the same tint for the same reason.",
+            "q_6": "How long does a jar last?",
+            "a_6": "About a month of nightly use. It is thick, so a small scoop covers more than you expect."
           }
         },
         "buy-box": {
           "type": "buy-box",
           "settings": {
+            "closing_heading": "Seven ingredients. Read the label, then decide.",
+            "closing_body": "Pick a pack. Two or more jars ship free in the US.",
             "image_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-jar-open.jpg?v=1792447624",
             "image_alt": "Open jar of Coconut Breeze body cream with coconut pieces",
             "image_width": 1080,
             "image_height": 1446,
-            "title": "Coconut Breeze Moisturizing Body Cream, 4oz",
-            "price_note": "$28 for one jar",
-            "price_note_multi": "$56 for 2 jars",
-            "price_note_pack": "$84 for 4 jars (1 free)",
+            "title": "Moisturizing Body Cream, 4oz",
             "scent_label": "Scent",
-            "quantity_label": "Quantity",
-            "quantity_less": "One fewer jar",
-            "quantity_more": "One more jar",
-            "quantity_max": 3,
-            "cta": "Get Coconut Breeze, $28",
-            "cta_multi": "Get 2 jars of Coconut Breeze, $56",
-            "cta_pack": "Get 4 jars of Coconut Breeze, $84",
-            "pack_badge": "Buy 3, get the 4th free",
-            "pack_add_free": "Add a 4th jar for free",
-            "shipping": "Add a second jar for free shipping. Ships in 1-2 business days.",
-            "shipping_multi": "Free US shipping. Ships in 1-2 business days.",
-            "shipping_pack": "Free US shipping. Ships in 1-2 business days.",
+            "pack_label": "Choose your pack",
+            "offer_free_template": "Buy [paid], get [free] free",
+            "offer_save_template": "Save [pct]%",
+            "free_shipping_label": "Free shipping",
+            "cta_template": "Add [qty] [unit] to cart · [price]",
+            "cta_fallback": "Add to cart",
+            "shipping": "Ships in 1-2 business days. Free US shipping on orders over $45.",
             "guarantee": "30-day money-back guarantee. Don't love it? Email us and we will refund you, no need to send it back."
           }
         }
       },
       "block_order": [
+        "trust",
+        "steps",
         "reason-1",
         "label-compare",
         "reason-2",
         "reason-3",
-        "reviews",
         "cta",
+        "reviews",
         "reason-4",
         "reason-5",
-        "notes",
+        "faq",
         "buy-box"
       ]
     }

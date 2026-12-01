@@ -1,0 +1,189 @@
+/* theme/assets/presell-landing.css
+ *
+ * Additions for the pre-sell landing pages (sections/presell-landing.liquid),
+ * loaded after presell.css, which supplies the page chrome, palette, reasons,
+ * label comparison, reviews, buttons, buy box and sticky bar. Only the pieces
+ * that page adds are styled here: hero points and price, trust strip, the
+ * before/after row, FAQ, the closing headline and the pack cards.
+ *
+ * 1rem IS ~11px ON THIS THEME. Write (N/10)rem for Npx; body copy is 1.7rem.
+ */
+
+/* ── Hero: three points, live price, one button, guarantee under it ───────── */
+.pl-points {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pl-points li {
+  position: relative;
+  padding-left: 30px;
+  font-size: 1.65rem;
+  line-height: 1.4;
+}
+.pl-points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ps-green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px 20px no-repeat;
+}
+.pl-hero-price {
+  margin: 16px 0 10px !important;
+  font-size: 1.7rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.pl-hero-price strong { font-size: 2.4rem; }
+.pl-hero-offer {
+  background: var(--ps-green);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 700;
+  font-size: 1.45rem;
+}
+.pl-hero-meta {
+  font-size: 1.4rem;
+  color: var(--ps-muted);
+  text-align: center;
+  margin-top: 8px !important;
+}
+
+/* ── Trust strip ───────────────────────────────────────────────────────────── */
+.pl-trust {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 12px 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  border-top: 1px solid var(--ps-line);
+  border-bottom: 1px solid var(--ps-line);
+}
+.pl-trust li {
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+@media (min-width: 750px) {
+  .pl-trust { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ── Before / switch / after ───────────────────────────────────────────────── */
+.pl-steps { margin-top: 32px; }
+.pl-steps h2 { font-size: 2.2rem; margin: 0 0 12px; text-align: center; }
+.pl-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.pl-steps li {
+  background: var(--ps-sand);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+.pl-steps li:last-child { background: var(--ps-green); }
+.pl-step-label {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pl-steps h3 { font-size: 1.9rem; line-height: 1.25; margin: 2px 0 4px; }
+.pl-steps p { font-size: 1.55rem; }
+@media (min-width: 750px) {
+  .pl-steps ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── FAQ ───────────────────────────────────────────────────────────────────── */
+.pl-faq { margin-top: 40px; }
+.pl-faq h2 { font-size: 2.2rem; margin: 0 0 10px; }
+.pl-faq-item { border-bottom: 1px solid var(--ps-line); }
+.pl-faq-item summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px 32px 14px 0;
+  position: relative;
+  font-weight: 700;
+  font-size: 1.65rem;
+  line-height: 1.35;
+}
+.pl-faq-item summary::-webkit-details-marker { display: none; }
+.pl-faq-item summary::after {
+  content: "+";
+  position: absolute;
+  right: 4px;
+  top: 12px;
+  font-size: 2.2rem;
+  line-height: 1;
+}
+.pl-faq-item[open] summary::after { content: "\2212"; }
+.pl-faq-item p { font-size: 1.6rem; padding: 0 0 14px; }
+
+/* ── Closing headline over the packs ───────────────────────────────────────── */
+.pl-closing { font-size: 2.6rem; line-height: 1.15; margin: 0 0 8px; text-wrap: balance; }
+.pl-closing-body { font-size: 1.6rem; margin-bottom: 14px !important; }
+
+/* ── Pack cards (same tiers and prices as the product page ladder) ─────────── */
+.pl-tiers { display: grid; gap: 10px; }
+.pl-tier {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  border: 1px dashed #b9b2a6;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+}
+.pl-tier.is-selected { border: 2px solid var(--ps-ink); padding: 11px 13px; }
+.pl-tier.is-disabled { opacity: 0.45; cursor: not-allowed; }
+.pl-tier:focus-within { outline: 2px solid var(--ps-ink); outline-offset: 2px; }
+.pl-tier input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.pl-tier-radio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #b3b3b3;
+  box-sizing: border-box;
+}
+.pl-tier.is-selected .pl-tier-radio { border: 7px solid var(--ps-ink); }
+.pl-tier-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pl-tier-qty { font-weight: 700; font-size: 1.75rem; }
+.pl-tier-offer { font-size: 1.45rem; font-weight: 700; }
+.pl-tier-ship { font-size: 1.4rem; color: var(--ps-muted); }
+.pl-tier-pricing { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.pl-tier-compare { font-size: 1.4rem; color: var(--ps-muted); }
+.pl-tier-price { font-size: 1.9rem; font-weight: 700; }
+.pl-tier-unit { font-size: 1.3rem; color: var(--ps-muted); white-space: nowrap; }
+.pl-form .presell-button { margin-top: 4px; }
+
+/* The Klaviyo "mystery offer" form (2026-12): its dialog is labelled
+   "Real Skin Care mystery offer sign-up", not "POPUP Form", so presell.css's
+   label match misses it. Match it by Klaviyo's own data-testid instead, and its
+   teaser by class. presell-buy.js still closes the popup through Klaviyo's close
+   button; this only stops a flash before that. Invisible, never display:none
+   (Klaviyo ignores its close button on an undisplayed dialog). Children are
+   covered too: a child can set visibility back to visible. */
+div[role="dialog"]:has([data-testid="POPUP"]),
+div[role="dialog"]:has([data-testid="FLYOUT"]),
+[class*="kl-teaser"],
+[class*="kl-teaser"] * {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
