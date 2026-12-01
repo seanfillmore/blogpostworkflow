@@ -237,6 +237,18 @@ test('no third-party scripts; no robots meta; the Klaviyo popup is still blocked
   assert.ok(!/display:\s*none/.test(CSS.match(/kl-teaser[\s\S]*?}/)[0]), 'display:none breaks Klaviyo\'s close');
 });
 
+test('a Klaviyo popup the script fails to close can never swallow taps: every descendant is pointer-events none', () => {
+  // 2026-12-02: the dialog matched, its children (pointer-events:auto from
+  // Klaviyo's reset) did not, and an invisible popup blocked every tap.
+  for (const t of ['POPUP', 'FLYOUT']) {
+    assert.match(CSS, new RegExp(`div\\[role="dialog"\\]:has\\(\\[data-testid="${t}"\\]\\) \\*`), `${t} descendants`);
+  }
+  assert.match(CSS, /\[class\*="kl-teaser"\] \*/);
+  const rule = CSS.match(/div\[role="dialog"\]:has\(\[data-testid="POPUP"\]\),[\s\S]*?\{([^}]*)\}/)[1];
+  assert.match(rule, /pointer-events:\s*none\s*!important/);
+  assert.doesNotMatch(rule, /display:\s*none/);
+});
+
 test('the search-headline swap uses textContent and an allowlisted ?v= key', () => {
   assert.match(SECTION, /\[\?&\]v=\(\[a-z0-9-\]\{1,32\}\)/);
   assert.match(SECTION, /textContent = f\[1\]/);
