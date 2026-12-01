@@ -33,6 +33,8 @@ Practitioner judgment, no view or conversion data.
 
 ## Use your own customers as creators — they will often do it in exchange for product alone, and the result is either your best-performing ad or a flop, because VIP customers frequently cannot show up on camera.
 
+**Stage:** team — parked until the team phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** A real customer carries credibility no hired creator can fake. The only cost is product, and the only risk is delivery quality, which you can screen before using the footage.
 
 **Evidence offered:** Assertion, with an explicit caveat that she is nervous recommending it because outcomes are bimodal. She reports seeing it work and seeing customers accept product as the only compensation. No figures.
@@ -116,8 +118,6 @@ The additive part is narrow: motion and stability defects, plus the rule that a 
 *Source: Professor Charley T — "Claude Has Officially Changed Facebook Ads Forever! (Tutorial)" (4-ApfzxGhYI)*
 
 ## When other people on a review chain have already approved an asset, do not treat their sign-off as agreement — say the defect out loud anyway, because nobody cares about the ad's success as much as you do.
-**Stage:** team — parked until the team phase opens.
-
 **Why it works:** Reviewers suppress their own perception once someone else has signalled approval, so a defect that everyone individually noticed passes unchallenged. One person naming it releases the rest of the group to confirm it. Deference is also misplaced: the editors and vendors most brands use are cheap, fast and have no direct-response training, so the owner's judgment is usually the better one.
 
 **Evidence offered:** The same single anecdote. A head of growth, a second marketing exec and the video editor had all said 'looks good', and all three separately admitted the same nausea once it was flagged. Plus an email exchange with a reader about imposter syndrome. Assertion, no data.

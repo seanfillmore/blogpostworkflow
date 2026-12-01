@@ -273,7 +273,7 @@ description: Use when deciding what creative goes into a small-budget Meta campa
 
 ## Run low-fidelity Meta tests as an ordered dependency chain — product first, then offer, then creative, then message/USP — with each later test's creative carrying the earlier winners, and add the message layer only when the product needs education or a USP callout.
 
-**Stage:** traffic — parked until the traffic phase opens.
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Each layer constrains the next. Creative built before the winning product and offer are known is testing the wrong thing, because a flat result cannot say whether the product, the offer or the creative failed. Cheap tests at about $3 per ad sort many options before real money is spent, and every later test inherits the proven layers beneath it. For products that require education, the differentiator decides the sale, so messaging becomes the variable to test; visual commodities like t-shirts need only creative testing.
 
@@ -284,8 +284,6 @@ description: Use when deciding what creative goes into a small-budget Meta campa
 *Source: Ecommerce Alley — "How We’d Scale to $100K/Month If We Started Over Today" (h2O0i1eHbkk)*
 
 ## Under Meta's Andromeda update the creative is the targeting — hold one angle fixed and cross it with several visibly different on-camera avatars (e.g. a 33-year-old high-performing woman and a 44-year-old suburban dad), so each avatar × angle pairing unlocks a different audience pocket.
-
-**Stage:** team — parked until the team phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Andromeda routes delivery from the content of the creative rather than from audience settings. The person on screen acts as a mirror the viewer recognises themselves in, and the system learns who stops; so the same angle carried by a different avatar is matched to a different audience rather than being clustered with the first ad as a near-duplicate.
 

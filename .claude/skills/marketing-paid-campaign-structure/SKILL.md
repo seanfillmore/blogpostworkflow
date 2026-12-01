@@ -25,6 +25,8 @@ description: Use when configuring a small-budget Meta account, or deciding wheth
 
 ## Insert an advertorial or listicle pre-sell page between the ad and the product page so paid traffic can be opened to colder, non-in-market audiences the PDP cannot convert.
 
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** A PDP assumes the reader is already problem- and product-aware; a pre-sell page does the education and belief-building work first, so the ad can target people who were previously unsellable. That is what expands the addressable pool once the in-market buyers are exhausted — the constraint stops being creative quality and becomes how much of the market the landing surface is capable of converting.
 
 **Evidence offered:** Reverse-engineered customer journeys of a set of eight-figure brands — the creator states every one of them ran some form of pre-sell page — plus seven years of building them. No per-variant test data.
@@ -34,6 +36,8 @@ description: Use when configuring a small-budget Meta account, or deciding wheth
 *Source: Carl Weische (@CarlWeische) — "How to actually get your pre-sell pages to outperform your PDP" (social post)*
 
 ## Assign each piece of customer evidence to exactly one funnel stage and never spend the same point twice — the price rebuttal and the product mechanics stay collected but non-load-bearing in the attention ad, then become load-bearing in the next-stage ad, so the sequence completes one conversation instead of repeating it.
+
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Sequential messaging across stages means each ad advances the buyer rather than re-arguing what the previous ad already argued. When every ad in the account carries the full case, a person who has already seen the case gets shown it again, which is spend on re-litigating a settled objection. Splitting the evidence by stage — attention ad earns the click, the next-stage ad clarifies value and kills the price objection — is what lets a funnel build cash flow instead of paying repeatedly to have the same conversation with the same person.
 
@@ -85,7 +89,7 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 
 ## Graduate a test winner into a separate validation campaign budgeted at 2x target CPA per day ($50/day minimum), and require validation to run profitable before the asset is allowed anywhere near production budget.
 
-**Stage:** traffic — parked until the traffic phase opens.
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** A test result built on a few dollars per ad is too shallow to trust — a couple of early conversions at that depth can be noise. Spending roughly two acquisitions' worth per day shows whether the asset 'has legs' when it has to deliver at depth rather than on its luckiest impressions. The profitability requirement is the gate: it stops an unproven asset from absorbing production budget on the strength of a good first week.
 
@@ -97,7 +101,7 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 
 ## When an asset underperforms in validation, send it back to the testing tier — never promote it into production on the hope that more spend will fix it.
 
-**Stage:** traffic — parked until the traffic phase opens.
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** More budget amplifies whatever the asset already is; it does not repair an unproven product, offer or message. Retesting at test-tier spend is cheaper than discovering the same weakness at production spend, and it keeps the failure correctly diagnosed — as an asset problem — instead of being misread as a campaign-structure or audience problem once it is buried inside a large budget.
 
@@ -109,7 +113,7 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 
 ## Size the production campaign at a minimum of 10x target CPA per day — roughly a $250/day floor — so it buys ~70 conversions a week, clear of the ~50 Meta needs to exit learning.
 
-**Stage:** traffic — parked until the traffic phase opens.
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Meta wants about 50 conversions in a 7-day window to optimise. A budget that funds ten target-CPA conversions a day yields about 70 a week, which clears learning-phase exit with margin rather than hovering at the threshold. Accounts that jump an unproven ad straight to $200–2,000/day 'crash and burn' because they skipped the test and validation tiers that would have told them whether the asset could carry that spend.
 

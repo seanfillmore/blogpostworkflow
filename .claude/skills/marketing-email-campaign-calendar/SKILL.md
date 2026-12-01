@@ -7,8 +7,6 @@ description: Broadcast cadence: a weekly campaign floor, with frequency increase
 
 ## Send a regular email campaign at least once a week from the start as the baseline. Increase frequency toward daily only as the list grows and revenue warrants more volume.
 
-**Stage:** offer-aov — parked until the offer-aov phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Campaigns are active revenue that flows do not replace. A fixed weekly send keeps the list warm and produces recurring revenue from subscribers and buyers. The habit is easier to build early, and tying frequency increases to revenue avoids burning the list.
 
 **Evidence offered:** Assertion with open-rate arithmetic (~20% open rate means subscribers see only a fraction of sends). Brands entering their coaching programme often send none. Regular campaigns were among the foundations in the client turnaround.
@@ -18,8 +16,6 @@ description: Broadcast cadence: a weekly campaign floor, with frequency increase
 *Source: Ecommerce Alley — "How We’d Scale to $100K/Month If We Started Over Today" (h2O0i1eHbkk)*
 
 ## Run a 'promo sprint' every four weeks: a 1–3 day promotion to the email list tied to a holiday, product launch or other occasion, to turn non-buyers into buyers and get existing buyers to buy again.
-
-**Stage:** offer-aov — parked until the offer-aov phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** A short, dated, occasion-tied deal produces a predictable monthly cash injection from the owned list at near-zero acquisition cost. That revenue pulls ad spend as a share of revenue back down while paid scales.
 

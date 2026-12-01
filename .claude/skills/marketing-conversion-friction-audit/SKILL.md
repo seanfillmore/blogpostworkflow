@@ -69,8 +69,6 @@ description: Use when a Shopify product page, Amazon listing, or checkout gets v
 
 ## Announce the free-shipping threshold in a sticky banner at the very top of every page — shoppers who do not know free shipping exists will not add to cart or start checkout.
 
-**Stage:** cro — parked until the cro phase opens.
-
 **Why it works:** Unknown shipping cost is a hidden price objection. Stating the threshold before the shopper reaches the cart removes the fear of a surprise charge and turns the threshold into a visible goal, so the same banner that removes friction also pulls cart value up toward the number.
 
 **Evidence offered:** Assertion only ('we say it all the time').
