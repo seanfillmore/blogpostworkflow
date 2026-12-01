@@ -68,14 +68,28 @@
     priced at an exact whole number of singles below its unit count.
   endcomment
   assign hero_offer = false
+  assign hero_unit_cents = dv.price
   assign last_handle = tier_handles | last | strip
   assign last_units = tier_units | last | plus: 0
   assign lp = all_products[last_handle]
-  if lp and lp.available and dv.price > 0 and last_units > 1
-    assign paid_r = lp.price | modulo: dv.price
-    assign paid_x = lp.price | divided_by: dv.price
+  assign lp_cents = 0
+  for tv in lp.variants
+    if tv.available and tv.option1 contains dv.option1
+      assign lp_cents = tv.price
+      break
+    endif
+  endfor
+  if lp_cents > 0 and dv.price > 0 and last_units > 1
+    assign paid_r = lp_cents | modulo: dv.price
+    assign paid_x = lp_cents | divided_by: dv.price
     if paid_r == 0 and paid_x < last_units and paid_x > 0
+      comment
+        The hero quotes the per-unit price AT the free-unit offer it names
+        (Sean, 2026-12-01: "$22.50 a bottle" beside "Buy 3, get the 4th free"),
+        computed from the default scent's live pack price.
+      endcomment
       assign hero_offer = true
+      assign hero_unit_cents = lp_cents | divided_by: last_units
     endif
   endif
 -%}
@@ -149,7 +163,7 @@
       {%- for pt in points -%}{%- assign t = pt | strip -%}{%- if t != blank -%}<li>{{ t | escape }}</li>{%- endif -%}{%- endfor -%}
     </ul>
     <p class="pl-hero-price">
-      <strong>{{ dv.price | money_without_trailing_zeros }}</strong> {{ section.settings.price_per_label | escape }}
+      <strong>{{ hero_unit_cents | money_without_trailing_zeros }}</strong> {{ section.settings.price_per_label | escape }}
       {%- if hero_offer -%}<span class="pl-hero-offer">{{ section.settings.hero_offer | escape }}</span>{%- endif -%}
     </p>
     <a class="presell-button presell-button--full" href="#presell-buy">{{ section.settings.cta | escape }}</a>

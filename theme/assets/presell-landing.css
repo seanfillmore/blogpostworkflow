@@ -10,6 +10,9 @@
  */
 
 /* ── Hero: three points, live price, one button, guarantee under it ───────── */
+/* The whole hero image shows (presell.css crops it to 4:3): the lotion hero is
+   a graphic with text to its edges. Its width/height attributes reserve space. */
+.pl-hero-img { aspect-ratio: auto; height: auto; object-fit: contain; }
 .pl-points {
   list-style: none;
   margin: 14px 0 0;

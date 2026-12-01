@@ -6,9 +6,9 @@
         "eyebrow": "Read the label",
         "headline": "A body cream built on 7 simple ingredients. Most lotions use 20 or more.",
         "headline_variants": "coconut | 5 reasons people are switching to a coconut body cream with a 7-ingredient base | Coconut Breeze\nunscented | 5 reasons people are switching to an unscented body cream with just 7 ingredients | Pure Unscented | https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-hero-unscented.jpg?v=1794108990 | https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-jar-unscented.jpg?v=1794108993 | Hands holding a jar of Real Skin Care Pure Unscented moisturizing body cream | Jar of Pure Unscented body cream on wood slices beside a plant\nthick | 5 reasons people are switching to a thick body cream for dry winter skin",
-        "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from 7 you can read in one breath, in a thick cream made for the spots that get dry first.",
-        "hero_image": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-hero.jpg?v=1792447620",
-        "hero_alt": "Real Skin Care Coconut Breeze moisturizing body cream, open jar beside fresh coconut",
+        "intro": "A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from 7 you can read in one breath, in a thick cream made for the spots that get dry first.",
+        "hero_image": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-hero-unscented.jpg?v=1794108990",
+        "hero_alt": "Hands holding a jar of Real Skin Care Pure Unscented moisturizing body cream",
         "hero_width": 941,
         "hero_height": 1000,
         "hero_points": "Thick enough for heels, hands and elbows.\nGoes on like butter and works in without a slick film.\nNo synthetic fragrance, no parabens, no silicones.",
@@ -17,7 +17,7 @@
         "cta": "Choose your pack",
         "hero_meta": "30-day money-back guarantee. Ships in 1-2 business days.",
         "product_handle": "coconut-moisturizer",
-        "default_scent": "Coconut Breeze",
+        "default_scent": "Pure Unscented",
         "tier_handles": "coconut-moisturizer,coconut-moisturizer-2-pack,coconut-moisturizer-4-pack",
         "tier_units": "1,2,4",
         "default_units": 2,
@@ -69,7 +69,7 @@
           "settings": {
             "heading": "Read both labels",
             "ours_title": "Our 7-ingredient base",
-            "ours_note": "Coconut Breeze adds organic coconut oil extract for its scent.",
+            "ours_note": "Pure Unscented is this base alone. Scented versions add their scent on top.",
             "ours_list": "purified spring water\norganic virgin coconut oil\norganic plant-based emulsifying wax\norganic palm stearic\norganic grapefruit seed extract\norganic beeswax\norganic red palm oil",
             "theirs_title": "A popular drugstore coconut lotion: 34 ingredients",
             "theirs_list": "Water (aqua)\ncocos nucifera (coconut) fruit extract\nbutyrospermum parkii (shea) butter\ncetyl alcohol\npalmitic acid\nisopropyl myristate\npropylene glycol\nstearic acid\ncocos nucifera (coconut) oil\ntocopherol\ntocopheryl acetate\ncoffea robusta seed extract\ngardenia tahitensis flower extract\nprunus amygdalus dulcis (sweet almond) oil\nmacadamia ternifolia seed oil\naloe barbadensis leaf juice\ntheobroma cacao (cocoa) seed butter\nsqualane\nleuconostoc\/radish root ferment filtrate\ncitric acid\nglycerin\nethylhexylglycerin\npotassium sorbate\ncarbomer\nsodium benzoate\ntetrasodium edta\naminomethyl propanol\npeg-40 stearate\nstearyl alcohol\nphenoxyethanol\nfragrance (parfum)\nbenzyl benzoate\ncoumarin\nbenzyl alcohol"
@@ -131,8 +131,8 @@
             "title": "The scent is natural, not added fragrance.",
             "body": "Coconut Breeze gets its light coconut scent from organic coconut oil extract. Lavender & Rose, Calming Lavender and Rose Petal use organic essential oils, and Pure Unscented has nothing added at all. No synthetic fragrance and no parabens.",
             "media_kind": "image",
-            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-breeze.jpg?v=1792452630",
-            "media_alt": "Coconut Breeze body cream jar on a beach with palm trees and coconut pieces"
+            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/real_skin_care_body_cream_unscented.jpg",
+            "media_alt": "Real Skin Care Pure Unscented moisturizing body cream, 4oz jar"
           }
         },
         "reason-5": {
@@ -143,7 +143,7 @@
             "body": "If you don't love it, email us within 30 days and we will refund you. You don't have to send the jar back.",
             "media_kind": "image",
             "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/cream-in-use-real.jpg",
-            "media_alt": "A customer smoothing body cream onto her arm"
+            "media_alt": "A customer smoothing Pure Unscented body cream onto her arm"
           }
         },
         "faq": {
@@ -169,10 +169,10 @@
           "settings": {
             "closing_heading": "Seven ingredients. Read the label, then decide.",
             "closing_body": "Pick a pack. Two or more jars ship free in the US.",
-            "image_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-cream-jar-open.jpg?v=1792447624",
-            "image_alt": "Open jar of Coconut Breeze body cream with coconut pieces",
-            "image_width": 1080,
-            "image_height": 1446,
+            "image_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/coconut-moisturizer-2-pack-scene.jpg",
+            "image_alt": "Two jars of Pure Unscented body cream on a bathroom counter",
+            "image_width": 2048,
+            "image_height": 2048,
             "title": "Moisturizing Body Cream, 4oz",
             "scent_label": "Scent",
             "pack_label": "Choose your pack",

@@ -27,39 +27,31 @@
     "signature": "{\"id\":\"submission_3a8624ce-78a9-497c-b956-7d798b7e013e\",\"trim\":{\"start\":8,\"end\":17},\"crop\":null}"
   },
   "hero": {
-    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-hero.jpg?v=1796137031",
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-lotion-ingredients-pdp-v2.jpg",
     "kind": "image",
-    "fileId": "gid://shopify/MediaImage/46655001264298",
-    "bytes": 227566,
     "width": 1080,
     "height": 1218,
-    "signature": "{\"id\":\"submission_18f0f6e5-f22a-4d17-9ba2-f0c0443b252f\",\"trim\":null,\"crop\":{\"y\":400,\"h\":1300}}"
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-lotion-ingredients-pdp-v2.jpg\",\"trim\":null,\"crop\":null}"
   },
-  "rich": {
-    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-rich.jpg?v=1796137034",
+  "lifestyle": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/lotion-lifestyle.png",
     "kind": "image",
-    "fileId": "gid://shopify/MediaImage/46655003623594",
-    "bytes": 76769,
-    "width": 941,
-    "height": 1100,
-    "signature": "{\"id\":\"submission_ad2cb047-bdce-4dce-8698-2a0cd471fafd\",\"trim\":null,\"crop\":{\"y\":520,\"h\":1100}}"
+    "width": 1400,
+    "height": 1400,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/lotion-lifestyle.png\",\"trim\":null,\"crop\":null}"
   },
-  "vacation": {
-    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-vacation.jpg?v=1796137038",
+  "beach": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/lotion-beach-real.jpg",
     "kind": "image",
-    "fileId": "gid://shopify/MediaImage/46655007654058",
-    "bytes": 235658,
-    "width": 941,
-    "height": 1176,
-    "signature": "{\"id\":\"submission_65193aeb-f598-4efd-b59b-f862a3328168\",\"trim\":null,\"crop\":{\"y\":420,\"h\":1176}}"
+    "width": 1206,
+    "height": 1206,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/lotion-beach-real.jpg\",\"trim\":null,\"crop\":null}"
   },
-  "bottle": {
-    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-lotion-bottle.jpg?v=1796137041",
+  "pack": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-lotion-2-pack-scene.jpg",
     "kind": "image",
-    "fileId": "gid://shopify/MediaImage/46655010898090",
-    "bytes": 134436,
-    "width": 1080,
-    "height": 1350,
-    "signature": "{\"id\":\"submission_d7e1a1f9-3d15-4c63-bb43-184094cb2af7\",\"trim\":null,\"crop\":{\"y\":440,\"h\":1400}}"
+    "width": 2048,
+    "height": 2048,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-lotion-2-pack-scene.jpg\",\"trim\":null,\"crop\":null}"
   }
 }

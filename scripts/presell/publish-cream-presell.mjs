@@ -72,15 +72,16 @@ export const FILES = [
  * are expected to equal main (normally an 'already' no-op).
  */
 /**
- * The landing layout (sections/presell-landing.liquid, 2026-12-01) and its two
- * assets are new files: ABSENT before their first ship. Order matters: Shopify
+ * The landing layout (sections/presell-landing.liquid) and its two assets went
+ * live with PR #1226 on 2026-12-01, so like the cream template their expected
+ * "before" is the version on main. Order matters: Shopify
  * refuses a template that names a section the theme does not have yet, so the
  * section and assets are written before any template.
  */
 export const LANDING_FILES = [
-  { key: 'sections/presell-landing.liquid', before: null },
-  { key: 'assets/presell-landing.css', before: null },
-  { key: 'assets/presell-landing.js', before: null },
+  { key: 'sections/presell-landing.liquid', before: LIVE_BASE_REF },
+  { key: 'assets/presell-landing.css', before: LIVE_BASE_REF },
+  { key: 'assets/presell-landing.js', before: LIVE_BASE_REF },
 ];
 
 export const TARGETS = {
@@ -99,7 +100,7 @@ export const TARGETS = {
     files: [
       ...FILES.filter((f) => f.key !== 'templates/page.presell-cream.json'),
       ...LANDING_FILES,
-      { key: 'templates/page.presell-lotion.json', before: null },
+      { key: 'templates/page.presell-lotion.json', before: LIVE_BASE_REF },
     ],
   },
   'water-cooler': {

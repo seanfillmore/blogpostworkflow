@@ -87,7 +87,9 @@ for (const [name, page] of Object.entries(LANDING_PAGES)) {
     // A search headline that preselects Pure Unscented may state the total: it IS the base.
     const unscentedOnly = new Set((c.headlineVariants || []).map((v, i) => (v.scent === 'Pure Unscented' ? `headlineVariants[${i}].headline` : null)));
     for (const [p, s] of rendered(c)) {
-      if (unscentedOnly.has(p)) continue;
+      if (unscentedOnly.has(p) || /Pure Unscented/.test(s)) continue; // the total IS the base for Pure Unscented
+      const img = p.match(/^images\.([^.]+)\.imageText/);
+      if (img && /Pure Unscented/.test(c.images[img[1]].alt)) continue; // text baked into a Pure Unscented photo
       for (const m of s.matchAll(/\b(\d+) ingredients\b/g)) {
         if (Number(m[1]) === n) assert.match(s, /base|built on|starts from|Ours starts/, `bare ingredient total at ${p}: ${s}`);
       }
@@ -128,6 +130,15 @@ for (const [name, page] of Object.entries(LANDING_PAGES)) {
     assert.match(c.buyBox.offerFreeTemplate, /\[paid\].*\[free\]/);
     assert.match(c.buyBox.ctaTemplate, /\[qty\] \[unit\].*\[price\]/);
     assert.ok(!/\$\d/.test(c.buyBox.ctaTemplate + c.pricePerLabel + c.heroOffer), 'no hardcoded price in live-priced copy');
+  });
+
+  test(`${name}: every static image shows Pure Unscented, the scent that IS the stated base (Sean, 2026-12-01)`, () => {
+    const c = load();
+    assert.equal(c.product.defaultScent, 'Pure Unscented', 'the preselected scent matches the photos');
+    const keys = [c.hero.key, c.buyBox.image.key, ...c.reasons.filter((r) => r.media.kind === 'image').map((r) => r.media.key)];
+    for (const k of keys) assert.match(c.images[k].alt, /Pure Unscented/, `${k} alt must name Pure Unscented: ${c.images[k].alt}`);
+    assert.match(c.labelCompare.oursNote, /Pure Unscented is this base alone/);
+    assert.ok(!/^From Real Skin Care/.test(c.intro), 'Sean removed the "From Real Skin Care." opener');
   });
 
   test(`${name}: media keys resolve to CDN files; Marvin's video is never on the cream page`, () => {
@@ -250,9 +261,10 @@ test('publish targets ship the landing section and assets before either template
   }
   assert.equal(TARGETS['coconut-lotion'].page.handle, 'coconut-body-lotion');
   assert.equal(TARGETS['coconut-lotion'].page.template_suffix, 'presell-lotion');
-  assert.equal(TARGETS['coconut-lotion'].files.find((f) => f.key === 'templates/page.presell-lotion.json').before, null);
+  // Live since PR #1226 (2026-12-01): every landing file's expected "before" is main.
+  assert.equal(TARGETS['coconut-lotion'].files.find((f) => f.key === 'templates/page.presell-lotion.json').before, 'origin/main');
   assert.equal(TARGETS['coconut-cream'].files.find((f) => f.key === 'templates/page.presell-cream.json').before, 'origin/main');
-  for (const f of LANDING_FILES) assert.equal(f.before, null);
+  for (const f of LANDING_FILES) assert.equal(f.before, 'origin/main');
 });
 
 // ── presell-landing.js ──────────────────────────────────────────────────────
