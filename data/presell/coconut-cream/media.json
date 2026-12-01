@@ -59,5 +59,26 @@
     "width": 1080,
     "height": 1080,
     "signature": "{\"id\":\"submission_f21e1811-6717-4957-8a95-217673f29fc3\",\"trim\":null,\"crop\":null}"
+  },
+  "hero-unscented": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-cream-hero-unscented.jpg?v=1794108990",
+    "kind": "image",
+    "width": 941,
+    "height": 1000,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-cream-hero-unscented.jpg?v=1794108990\",\"trim\":null,\"crop\":null}"
+  },
+  "jar-unscented-white": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/real_skin_care_body_cream_unscented.jpg",
+    "kind": "image",
+    "width": 2000,
+    "height": 2000,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/real_skin_care_body_cream_unscented.jpg\",\"trim\":null,\"crop\":null}"
+  },
+  "pack": {
+    "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-moisturizer-2-pack-scene.jpg",
+    "kind": "image",
+    "width": 2048,
+    "height": 2048,
+    "signature": "{\"id\":\"https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-moisturizer-2-pack-scene.jpg\",\"trim\":null,\"crop\":null}"
   }
 }

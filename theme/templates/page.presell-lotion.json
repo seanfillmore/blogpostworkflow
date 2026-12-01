@@ -5,9 +5,9 @@
       "settings": {
         "eyebrow": "Read the label",
         "headline": "A body lotion built on 6 simple ingredients. Most lotions use 20 or more.",
-        "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Ours starts from 6 you can read in one breath: spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract and red palm oil.",
-        "hero_image": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-lotion-hero.jpg?v=1796137031",
-        "hero_alt": "Coconut Breeze body lotion beside a magnifying glass over its short ingredient list",
+        "intro": "A popular drugstore coconut lotion lists 34 ingredients on its label. Ours starts from 6 you can read in one breath: spring water, coconut oil, jojoba, plant-based emulsifying wax, grapefruit seed extract and red palm oil.",
+        "hero_image": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/coconut-lotion-ingredients-pdp-v2.jpg",
+        "hero_alt": "Pure Unscented body lotion bottle surrounded by its 6 ingredients",
         "hero_width": 1080,
         "hero_height": 1218,
         "hero_points": "Sinks in within minutes, without a greasy film.\nGentle enough for the whole family, kids included.\nNo synthetic fragrance, no parabens, no silicones.",
@@ -16,7 +16,7 @@
         "cta": "Choose your pack",
         "hero_meta": "30-day money-back guarantee. Ships in 1-2 business days.",
         "product_handle": "coconut-lotion",
-        "default_scent": "Coconut Breeze",
+        "default_scent": "Pure Unscented",
         "tier_handles": "coconut-lotion,coconut-lotion-2-pack,coconut-lotion-4-pack",
         "tier_units": "1,2,4",
         "default_units": 2,
@@ -68,7 +68,7 @@
           "settings": {
             "heading": "Read both labels",
             "ours_title": "Our 6-ingredient base",
-            "ours_note": "Coconut Breeze adds organic coconut oil extract for its scent.",
+            "ours_note": "Pure Unscented is this base alone. Scented versions add their scent on top.",
             "ours_list": "purified spring water\norganic virgin coconut oil\norganic jojoba\norganic plant-based emulsifying wax\norganic grapefruit seed extract\norganic red palm oil",
             "theirs_title": "A popular drugstore coconut lotion: 34 ingredients",
             "theirs_list": "Water (aqua)\ncocos nucifera (coconut) fruit extract\nbutyrospermum parkii (shea) butter\ncetyl alcohol\npalmitic acid\nisopropyl myristate\npropylene glycol\nstearic acid\ncocos nucifera (coconut) oil\ntocopherol\ntocopheryl acetate\ncoffea robusta seed extract\ngardenia tahitensis flower extract\nprunus amygdalus dulcis (sweet almond) oil\nmacadamia ternifolia seed oil\naloe barbadensis leaf juice\ntheobroma cacao (cocoa) seed butter\nsqualane\nleuconostoc\/radish root ferment filtrate\ncitric acid\nglycerin\nethylhexylglycerin\npotassium sorbate\ncarbomer\nsodium benzoate\ntetrasodium edta\naminomethyl propanol\npeg-40 stearate\nstearyl alcohol\nphenoxyethanol\nfragrance (parfum)\nbenzyl benzoate\ncoumarin\nbenzyl alcohol"
@@ -95,8 +95,8 @@
             "title": "Gentle enough for the whole family.",
             "body": "With six ingredients there is nothing on the label you need to look up, which is why parents reach for it after bath time. Pure Unscented has no fragrance added at all, for anyone who reacts to scent.",
             "media_kind": "image",
-            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-lotion-rich.jpg?v=1796137034",
-            "media_alt": "Bottle of Coconut Breeze body lotion lying on a swirl of lotion"
+            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/lotion-lifestyle.png",
+            "media_alt": "Smoothing Pure Unscented body lotion onto a forearm at a bathroom counter"
           }
         },
         "cta": {
@@ -141,8 +141,8 @@
             "title": "Try it for 30 days.",
             "body": "If you don’t love it, email us within 30 days and we will refund you. You don’t have to send the bottle back.",
             "media_kind": "image",
-            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-lotion-vacation.jpg?v=1796137038",
-            "media_alt": "Bottle of Coconut Breeze body lotion among palm leaves and fresh coconut"
+            "media_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/lotion-beach-real.jpg",
+            "media_alt": "Pure Unscented body lotion and body cream on the sand at the beach"
           }
         },
         "faq": {
@@ -168,10 +168,10 @@
           "settings": {
             "closing_heading": "Six ingredients. Read the label, then decide.",
             "closing_body": "Pick a pack. Two or more bottles ship free in the US.",
-            "image_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/presell-lotion-bottle.jpg?v=1796137041",
-            "image_alt": "Bottle of Coconut Breeze body lotion between halved coconuts",
-            "image_width": 1080,
-            "image_height": 1350,
+            "image_url": "https:\/\/cdn.shopify.com\/s\/files\/1\/0270\/1911\/6579\/files\/coconut-lotion-2-pack-scene.jpg",
+            "image_alt": "Two bottles of Pure Unscented body lotion on a bathroom counter",
+            "image_width": 2048,
+            "image_height": 2048,
             "title": "Moisturizing Body Lotion, 8oz",
             "scent_label": "Scent",
             "pack_label": "Choose your pack",

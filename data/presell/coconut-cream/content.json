@@ -2,7 +2,7 @@
   "page": "Coconut Moisturizer pre-sell landing (7-ingredient base)",
   "product": {
     "handle": "coconut-moisturizer",
-    "defaultScent": "Coconut Breeze",
+    "defaultScent": "Pure Unscented",
     "defaultUnits": 2,
     "unitNoun": "jar",
     "unitNounPlural": "jars",
@@ -53,11 +53,11 @@
       "scent": ""
     }
   ],
-  "intro": "From Real Skin Care. A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from 7 you can read in one breath, in a thick cream made for the spots that get dry first.",
+  "intro": "A popular drugstore coconut lotion lists 34 ingredients on its label. Our Coconut Moisturizer starts from 7 you can read in one breath, in a thick cream made for the spots that get dry first.",
   "hero": {
     "kind": "image",
-    "key": "hero",
-    "alt": "Real Skin Care Coconut Breeze moisturizing body cream, open jar beside fresh coconut"
+    "key": "hero-unscented",
+    "alt": "Hands holding a jar of Real Skin Care Pure Unscented moisturizing body cream"
   },
   "heroPoints": [
     "Thick enough for heels, hands and elbows.",
@@ -128,7 +128,7 @@
       "body": "Coconut Breeze gets its light coconut scent from organic coconut oil extract. Lavender & Rose, Calming Lavender and Rose Petal use organic essential oils, and Pure Unscented has nothing added at all. No synthetic fragrance and no parabens.",
       "media": {
         "kind": "image",
-        "key": "breeze"
+        "key": "jar-unscented-white"
       }
     },
     {
@@ -144,7 +144,7 @@
   "labelCompare": {
     "heading": "Read both labels",
     "oursTitle": "Our 7-ingredient base",
-    "oursNote": "Coconut Breeze adds organic coconut oil extract for its scent.",
+    "oursNote": "Pure Unscented is this base alone. Scented versions add their scent on top.",
     "theirsTitle": "A popular drugstore coconut lotion: 34 ingredients"
   },
   "ourLabel": [
@@ -259,7 +259,7 @@
   "guarantee": "30-day money-back guarantee. Don't love it? Email us and we will refund you, no need to send it back.",
   "buyBox": {
     "image": {
-      "key": "jar-open"
+      "key": "pack"
     },
     "closingHeading": "Seven ingredients. Read the label, then decide.",
     "closingBody": "Pick a pack. Two or more jars ship free in the US.",
@@ -337,7 +337,7 @@
     "in-use": {
       "source": "shopify",
       "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/cream-in-use-real.jpg",
-      "alt": "A customer smoothing body cream onto her arm"
+      "alt": "A customer smoothing Pure Unscented body cream onto her arm"
     },
     "breeze": {
       "source": "trybe",
@@ -349,6 +349,22 @@
         "Deep moisture. Zero junk."
       ],
       "alt": "Coconut Breeze body cream jar on a beach with palm trees and coconut pieces"
+    },
+    "hero-unscented": {
+      "source": "shopify",
+      "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/presell-cream-hero-unscented.jpg?v=1794108990",
+      "alt": "Hands holding a jar of Real Skin Care Pure Unscented moisturizing body cream"
+    },
+    "jar-unscented-white": {
+      "source": "shopify",
+      "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/real_skin_care_body_cream_unscented.jpg",
+      "alt": "Real Skin Care Pure Unscented moisturizing body cream, 4oz jar"
+    },
+    "pack": {
+      "source": "shopify",
+      "url": "https://cdn.shopify.com/s/files/1/0270/1911/6579/files/coconut-moisturizer-2-pack-scene.jpg",
+      "alt": "Two jars of Pure Unscented body cream on a bathroom counter"
     }
-  }
+  },
+  "_staticImagesNote": "Sean, 2026-12-01: static images on a page that states the base ingredient count show Pure Unscented, the scent that IS the base. Videos may show any scent."
 }
