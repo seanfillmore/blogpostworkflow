@@ -489,7 +489,9 @@ function needsHandoff(record) {
 /** Claimed record: split, book, labels, reply, AWD handoff. Each part is skipped once done. */
 async function advance(ctx, record) {
   const { config } = ctx;
-  if (!record.split) {
+  // Re-split while nothing is booked yet ('claimed'): a retry after a failed createInboundPlan must
+  // pick up a config fix (e.g. a newly added expiration_years), not resend the items that failed.
+  if (!record.split || record.step === 'claimed') {
     const split = await computeSplit(ctx, record.lines);
     record.split = split.rows;
     record.fbaItems = split.fbaItems;
