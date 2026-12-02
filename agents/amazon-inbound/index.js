@@ -53,7 +53,7 @@ import { palletize } from '../../lib/amazon-inbound-cost.js';
 import {
   loadState, saveState, planName, dryPlanName, DRY_PLAN_PREFIX, duplicateCheck, manualBookingCheck, matchAwdShipment,
 } from '../../lib/amazon-inbound-state.js';
-import { bookFba, fetchFbaLabels, cancelDraft } from '../../lib/amazon-inbound-fba.js';
+import { bookFba, fetchFbaLabels, cancelDraft, missingExpirationSkus } from '../../lib/amazon-inbound-fba.js';
 import {
   labelsReply, awdLabelsReply, resendRequest, awdHandoff, awdReminder, heldNotice, alreadyPlacedNotice, failureNotice, esc,
 } from '../../lib/amazon-inbound-email.js';
@@ -380,6 +380,9 @@ async function computeSplit(ctx, lines) {
   const rows = splitCases({ lines, fbaBySku, paceBySku, today, seasonal, coverDays: config.fba_cover_days });
 
   const skus = skuTable(config);
+  // Years for a dated SKU: its own config value, else the default for a SKU Amazon told us is dated.
+  const yearsFor = (cfg) => cfg.expiration_years
+    || (ctx.state?.expirationDatedSkus?.[cfg.sku] ? config.default_expiration_years : undefined);
   const fbaItems = [];
   const awdLines = [];
   for (const r of rows) {
@@ -387,12 +390,12 @@ async function computeSplit(ctx, lines) {
     if (!cfg) throw new Error(`SKU ${r.sku} is not in config/amazon-inbound.json`);
     if (r.fbaCases > 0) {
       // Fixed here, once, and persisted with the record: plan items and box items must carry the same date.
-      const expiration = cfg.expiration_years ? { expiration: expirationDate(today, cfg.expiration_years) } : {};
+      const expiration = yearsFor(cfg) ? { expiration: expirationDate(today, yearsFor(cfg)) } : {};
       fbaItems.push({ key: cfg.key, sku: cfg.sku, asin: cfg.asin, cases: r.fbaCases, unitsPerCase: cfg.units_per_case, case_in: cfg.case_in, case_lb: cfg.case_lb, ...expiration });
     }
     if (r.awdCases > 0) {
       // Same rule as the FBA items, so Sean enters the same date in Seller Central.
-      const expiration = cfg.expiration_years ? { expiration: expirationDate(today, cfg.expiration_years) } : {};
+      const expiration = yearsFor(cfg) ? { expiration: expirationDate(today, yearsFor(cfg)) } : {};
       awdLines.push({ key: cfg.key, sku: cfg.sku, asin: cfg.asin, cases: r.awdCases, units_per_case: cfg.units_per_case, case_in: cfg.case_in, case_lb: cfg.case_lb, ...expiration });
     }
   }
@@ -501,9 +504,7 @@ async function advance(ctx, record) {
   }
 
   if (record.fbaItems.length) {
-    if (BOOKING.has(record.step) && record.step !== 'confirmed') {
-      await bookFba({ record, items: record.fbaItems, config, deps: bookDeps(ctx, true), persist: ctx.persist });
-    }
+    if (BOOKING.has(record.step) && record.step !== 'confirmed') await bookGuarded(ctx, record);
     if (record.step === 'confirmed') {
       const sent = await sendFbaLabels(ctx, record);
       if (!sent) return;
@@ -518,6 +519,33 @@ async function advance(ctx, record) {
     record.awdShare = { ...(record.awdShare || {}), lines: record.awdLines, handoffAt: iso(ctx.deps.now()) };
     ctx.persist(record);
     ctx.event(`${short(record.messageId)}: AWD share handed to Sean (${record.awdLines.map((l) => `${l.cases} x ${l.key}`).join(', ')})`, 'info');
+  }
+}
+
+/**
+ * bookFba, plus the expiration guard: when Amazon refuses the plan because a SKU needs an expiration
+ * date (FBA_INB_0180), record that SKU as dated, re-split so it carries a date, and book again in the
+ * same run. Each SKU is learned once, so a SKU that still fails with a date stops the loop.
+ */
+async function bookGuarded(ctx, record) {
+  for (;;) {
+    try {
+      await bookFba({ record, items: record.fbaItems, config: ctx.config, deps: bookDeps(ctx, true), persist: ctx.persist });
+      return;
+    } catch (err) {
+      const learned = ctx.state.expirationDatedSkus || {};
+      const fresh = missingExpirationSkus(err).filter((s) => !learned[s] && !skuTable(ctx.config)[s]?.expiration_years);
+      if (record.step !== 'claimed' || !fresh.length || !ctx.config.default_expiration_years) throw err;
+      ctx.state.expirationDatedSkus = { ...learned, ...Object.fromEntries(fresh.map((s) => [s, iso(ctx.deps.now())])) };
+      ctx.saveAll();
+      const split = await computeSplit(ctx, record.lines);
+      record.split = split.rows;
+      record.fbaItems = split.fbaItems;
+      record.awdLines = split.awdLines;
+      record.splitReasons = split.reasons;
+      ctx.persist(record);
+      ctx.event(`${short(record.messageId)}: Amazon requires an expiration date for ${fresh.join(', ')}; booked with ship date + ${ctx.config.default_expiration_years} years. Add expiration_years for it in config/amazon-inbound.json if its real shelf life differs`, 'info');
+    }
   }
 }
 

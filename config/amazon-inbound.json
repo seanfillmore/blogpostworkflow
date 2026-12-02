@@ -8,6 +8,7 @@
   "from": "sean@realskincare.com",
   "fromName": "Sean at Culina",
   "fba_cover_days": 30,
+  "default_expiration_years": 3,
   "duplicate_window_days": 7,
   "awd_reminder_days": 3,
   "ship_from": {
