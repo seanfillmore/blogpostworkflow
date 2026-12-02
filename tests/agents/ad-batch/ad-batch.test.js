@@ -11,8 +11,9 @@ import { buildPrompt, productForm } from '../../../agents/ad-batch/prompt.js';
 import { tokens, findRun, decide, requiredLabelStrings, inventedClaims, parseCheck, checkPrompt } from '../../../agents/ad-batch/check.js';
 import { openAiCostUsd, ATTEMPTS, OPENAI_SIZES } from '../../../agents/ad-batch/render.js';
 import { slug, batchDirName, conceptDirName, imageName, scenesMarkdown, mergeRunRecord } from '../../../agents/ad-batch/output.js';
-import { parseArgs, planScenes, renderScene, renderVertical } from '../../../agents/ad-batch/index.js';
-import { placement, buildOutpaintInputs, OUTPAINT_PROMPT } from '../../../agents/ad-batch/vertical.js';
+import { parseArgs, planScenes, renderScene, renderVertical, renderExtension } from '../../../agents/ad-batch/index.js';
+import { placement, buildOutpaintInputs, OUTPAINT_PROMPT, squarePlacement, SQUARE_OUTPUT, SQUARE_OUTPAINT_PROMPT } from '../../../agents/ad-batch/vertical.js';
+import { collectCreatives } from '../../../agents/ad-batch/master-sheet.js';
 import { SAFE_ZONE_RATIOS } from '../../../agents/ad-studio/critique.js';
 
 const library = JSON.parse(readFileSync(new URL('../../../data/ad-batch/scenes.json', import.meta.url)));
@@ -678,4 +679,61 @@ test('shape reference goes after the label references and never into the check',
   assert.deepEqual(refs, ['/l.png', '/s.png', '/side.jpg']);
   assert.match(prompt, /Reference photo 3 shows the REAL SHAPE AND THICKNESS of product 2 only/);
   assert.match(prompt, /take the label only from reference photo 2/);
+});
+
+// ── 1080x1080 squares (2026-12-02) ───────────────────────────────────────────
+test('parseArgs: squares on by default, --no-square turns them off', () => {
+  assert.equal(parseArgs(['b.json']).square, true);
+  assert.equal(parseArgs(['b.json', '--no-square']).square, false);
+});
+
+test('squarePlacement centers the full-height 4:5 on the square canvas, side bands only', () => {
+  const p = squarePlacement();
+  assert.deepEqual([p.width, p.height, p.innerWidth], [1360, 1360, 1088]);
+  assert.equal(p.left, 136);
+  assert.equal(OPENAI_SIZES['1:1'], '1360x1360');
+});
+
+test('buildOutpaintInputs 1:1: transparent side bands, the 4:5 kept whole in the middle', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'adbatch-sq-'));
+  const feed = join(dir, 'feed.png');
+  await sharp({ create: { width: 1088, height: 1360, channels: 3, background: '#d00' } }).png().toFile(feed);
+  const { canvas, mask, greyCanvas, left } = await buildOutpaintInputs(feed, '1:1');
+  const px = async (buf, x, y = 700) => { const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true }); const i = (y * info.width + x) * info.channels; return [...data.slice(i, i + info.channels)]; };
+  assert.equal((await px(canvas, 10))[3], 0);           // left band transparent
+  assert.equal((await px(canvas, left + 10))[0], 221);  // 4:5 content
+  assert.equal((await px(mask, 10))[3], 0);
+  assert.equal((await px(mask, left + 10))[3], 255);
+  assert.equal((await px(mask, 1355))[3], 0);           // right band filled too
+  assert.deepEqual((await px(greyCanvas, 10)).slice(0, 3), [128, 128, 128]);
+  assert.match(SQUARE_OUTPAINT_PROMPT, /left and right/);
+});
+
+test('renderExtension 1:1 sends the square size and saves a 1080x1080 file in 1x1/', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'adbatch-sqr-'));
+  const ref = join(dir, 'ref.png'); const feed = join(dir, 'feed.png');
+  await sharp({ create: { width: 64, height: 64, channels: 3, background: '#fff' } }).png().toFile(ref);
+  await sharp({ create: { width: 80, height: 100, channels: 3, background: '#eee' } }).png().toFile(feed);
+  const img = await sharp({ create: { width: 1360, height: 1360, channels: 3, background: '#ccc' } }).png().toBuffer();
+  const product = { ...CREAM, refs: { packaged: [ref], unwrapped: [] } };
+  let sent = null;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_u, opts) => { sent = opts.body; return { ok: true, json: async () => ({ data: [{ b64_json: img.toString('base64') }], usage: {} }) }; };
+  const anthropic = { messages: { create: async () => ({ content: [{ text: JSON.stringify(goodRead) }] }) } };
+  try {
+    const okPath = join(dir, '1x1', 'A - 01 H.png');
+    const v = await renderExtension({ job: { product, concept, scene: { id: 's', scene: 'beach', typeStyle: 't' } }, fromImage: feed, ratio: '1:1', okPath, rejectPath: join(dir, '_rejected', '1x1-01-s.png'), clients: { openaiKey: 'k', gemini: null, anthropic }, budget: { used: 0, max: 5, costUsd: 0 }, refCache: new Map(), log: () => {} });
+    assert.equal(v.ok, true, (v.reasons || []).join('; '));
+    assert.equal(v.file, okPath);
+    assert.equal(sent.get('size'), '1360x1360');
+    assert.match(sent.get('prompt'), /left and right/);
+    const meta = await sharp(okPath).metadata();
+    assert.deepEqual([meta.width, meta.height], [SQUARE_OUTPUT, SQUARE_OUTPUT]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('master sheet skips the 1x1 and 9x16 folders: one ad shows once', () => {
+  const tree = { '/r': ['Theme'], '/r/Theme': ['4x5', '9x16', '1x1'], '/r/Theme/4x5': ['a.png'], '/r/Theme/9x16': ['a.png'], '/r/Theme/1x1': ['a.png'] };
+  const groups = collectCreatives('/r', { list: (d) => tree[d] || [], isDir: (p) => p in tree });
+  assert.equal(groups.flatMap(g => g.items).length, 1);
 });
