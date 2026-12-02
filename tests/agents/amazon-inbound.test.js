@@ -34,9 +34,10 @@ const CONFIRMS = /placementOptions\/[^/]+\/confirmation$|transportationOptions\/
  * cheapest partnered option is small parcel at $40. `manualPlans`, `awdShipments`, `sales`,
  * `inventory` and `labelsReady` shape the reads.
  */
-function fakeAmazon({ manualPlans = [], planItems = {}, awdShipments = [], sales = {}, inventory = [], failOn = null, labelsReady = true, awdLabelStatus = 'GENERATED', ltl = false } = {}) {
+function fakeAmazon({ manualPlans = [], planItems = {}, awdShipments = [], sales = {}, inventory = [], failOn = null, labelsReady = true, awdLabelStatus = 'GENERATED', ltl = false, datedSkus = [] } = {}) {
   const calls = [];
   let op = 0;
+  let refused = null; // { op, skus }: the create Amazon refuses for missing expiration dates (FBA_INB_0180)
   let created = 0;
   let fbaItems = [];
   const request = async (method, path, params) => {
@@ -45,7 +46,13 @@ function fakeAmazon({ manualPlans = [], planItems = {}, awdShipments = [], sales
     const ok = () => ({ operationId: `op-${++op}` });
     if (path === '/fba/inventory/v1/summaries') return { payload: { inventorySummaries: inventory } };
     if (path === '/sales/v1/orderMetrics') return { payload: sales[params.asin] || [] };
-    if (path.startsWith(`${V}/operations/`)) return { operationStatus: 'SUCCESS', operationProblems: [] };
+    if (path.startsWith(`${V}/operations/`)) {
+      if (refused && path.endsWith(`/op-${refused.op}`)) {
+        return { operationStatus: 'FAILED', operationProblems: refused.skus.map((m) => ({ severity: 'ERROR', code: 'FBA_INB_0180', details: `There's an input error with the resource '${m}'.`, message: 'ERROR: Expiration date required' })) };
+      }
+      return { operationStatus: 'SUCCESS', operationProblems: [] };
+    }
+    if (method === 'GET' && path === `${V}/inboundPlans/${PLAN}`) return { status: refused ? 'ERRORED' : 'ACTIVE' };
     if (method === 'GET' && path === `${V}/inboundPlans`) {
       if (params?.status === 'ACTIVE') return { inboundPlans: [] };
       return { inboundPlans: manualPlans };
@@ -53,7 +60,10 @@ function fakeAmazon({ manualPlans = [], planItems = {}, awdShipments = [], sales
     if (method === 'POST' && path === `${V}/inboundPlans`) {
       created++;
       fbaItems = params.items;
-      return { inboundPlanId: PLAN, ...ok() };
+      const missing = params.items.filter((i) => datedSkus.includes(i.msku) && !i.expiration).map((i) => i.msku);
+      const res = { inboundPlanId: PLAN, ...ok() };
+      refused = missing.length ? { op, skus: missing } : null;
+      return res;
     }
     const planItemsM = path.match(/\/inboundPlans\/([^/]+)\/items$/);
     if (method === 'GET' && planItemsM) {
@@ -748,4 +758,51 @@ test('a case list from the Culina office inbox books too; other senders are igno
   await run(['--apply'], stranger.deps);
   assert.equal(stranger.sent.length, 0);
   assert.equal(stranger.amz.created(), 0);
+});
+
+test('expiration guard: Amazon refuses a SKU for a missing date, the agent learns it, dates it and books in the same run', async () => {
+  const six = sku('6-pack');
+  const { amz, deps, sent, notes, state } = setup({ amazon: { datedSkus: [six.sku] } });
+  await run(['--apply'], deps);
+
+  assert.equal(amz.created(), 2); // refused once, then booked
+  const creates = amz.calls.filter((c) => c.method === 'POST' && c.path === `${V}/inboundPlans`).map((c) => c.params);
+  const dateOf = (create) => create.items.find((i) => i.msku === six.sku).expiration;
+  assert.equal(dateOf(creates[0]), undefined);
+  const d = new Date(NOW);
+  assert.equal(dateOf(creates[1]), `${d.getUTCFullYear() + CONFIG.default_expiration_years}${d.toISOString().slice(4, 10)}`);
+
+  const st = state();
+  assert.ok(st.expirationDatedSkus[six.sku]);
+  assert.equal(st.messages[TRAVIS_ID].step, 'labels_sent');
+  assert.equal(sent.length, 1); // labels to Travis; no failure email to Sean
+  assert.equal(notes.filter((n) => n.immediate).length, 0);
+  assert.match(notes.map((n) => n.body).join('\n'), new RegExp(`expiration date for ${six.sku}`));
+});
+
+test('expiration guard: a learned SKU is dated up front on the next booking', async () => {
+  const six = sku('6-pack');
+  const t = setup({ amazon: { datedSkus: [six.sku] } });
+  writeFileSync(t.deps.statePath, JSON.stringify({ messages: {}, expirationDatedSkus: { [six.sku]: '2026-11-01T00:00:00Z' } }));
+  await run(['--apply'], t.deps);
+  assert.equal(t.amz.created(), 1); // dated on the first create: no refusal
+  assert.equal(t.state().messages[TRAVIS_ID].step, 'labels_sent');
+});
+
+test('expiration guard: a SKU still refused after it carries a date fails loudly instead of looping', async () => {
+  const { amz, deps, state } = setup();
+  // Amazon refuses the 6-pack whatever it carries: one learn-and-retry, then the normal failure path
+  const six = sku('6-pack');
+  let n = 0;
+  const base = deps.request;
+  deps.request = async (method, path, params) => {
+    if (method === 'GET' && path.startsWith(`${V}/operations/`) && ++n <= 5) {
+      return { operationStatus: 'FAILED', operationProblems: [{ code: 'FBA_INB_0180', details: `There's an input error with the resource '${six.sku}'.`, message: 'ERROR: Expiration date required' }] };
+    }
+    if (method === 'GET' && path === `${V}/inboundPlans/${PLAN}`) return { status: 'ERRORED' };
+    return base(method, path, params);
+  };
+  await run(['--apply'], deps);
+  assert.equal(amz.created(), 2); // one learn-and-retry, then stop
+  assert.equal(state().messages[TRAVIS_ID].step, 'failed');
 });
