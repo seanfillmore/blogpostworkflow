@@ -94,15 +94,17 @@ export function conceptDirName(i, concept) {
  *
  *   <theme>/4x5/<batch> - <NN headline>[ - n].png     every kept feed ad, flat
  *   <theme>/9x16/<same name>                            its Stories/Reels version
+ *   <theme>/1x1/<same name>                             its 1080x1080 square (2026-12-02)
  *   <theme>/Ad copy - <batch>.md                        the Meta copy, for whoever builds the ads
  *   <theme>/_records/<batch>/                           run.json, meta-copy.md, and per headline
  *                                                       scenes.md and _rejected/
  *
  * "x", not ":", in the folder names: macOS shows a colon in a file name as a slash.
- * The master sheet reads 4x5 only (one ad, two ratios, would show twice).
+ * The master sheet reads 4x5 only (one ad in three ratios would show three times).
  */
 export const FEED_DIR = '4x5';
 export const VERTICAL_DIR = '9x16';
+export const SQUARE_DIR = '1x1';
 export const RECORDS_DIR = '_records';
 export const OTHER_SIZES_DIR = 'Other sizes';
 

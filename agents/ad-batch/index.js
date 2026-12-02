@@ -10,7 +10,7 @@
 // Usage:
 //   node agents/ad-batch/index.js <batch.json> [--dry-run] [--out <dir>]
 //                                 [--max-renders N] [--concurrency N]
-//                                 [--no-copy] [--rewrite-copy]
+//                                 [--no-copy] [--rewrite-copy] [--no-square]
 //   node agents/ad-batch/index.js --copy-only "<batch dir>" [--rewrite-copy] [--landing <url>]
 //
 // Every kept 4:5 ad also gets a 9:16 version for Stories and Reels (Sean, 2026-11-07:
@@ -18,6 +18,10 @@
 // filling bands above and below it (vertical.js), so its text stays clear of Meta's UI,
 // and checked like the 4:5 plus the 9:16 bands. It lands in <headline>/9x16/; only the
 // 4:5 is queued for the Social tab.
+//
+// Every kept 4:5 ad also gets a 1080x1080 square in <theme>/1x1/ (2026-12-02, the
+// Ecommerce Alley launch spec: square 1080x1080 creatives on every Meta ad): the 4:5 is
+// extended sideways the same way and checked like the 4:5. --no-square skips it.
 //
 // Batch file:
 //   { "product": "coconut-moisturizer", "variant": "coconut-breeze",
@@ -56,28 +60,29 @@ import { isDirectRun } from '../../lib/is-direct-run.js';
 import { parseBatch, screenConcepts, resolveLineup } from './batch.js';
 import { selectLibraryScenes, customScenes, generateFreshScenes, LIBRARY_SHARE } from './scenes.js';
 import { buildPrompt } from './prompt.js';
-import { renderOpenAI, renderGemini, renderOpenAIOutpaint, renderGeminiOutpaint, ATTEMPTS } from './render.js';
-import { buildOutpaintInputs, OUTPAINT_PROMPT, GEMINI_OUTPAINT_PROMPT } from './vertical.js';
+import { renderOpenAI, renderGemini, renderOpenAIOutpaint, renderGeminiOutpaint, ATTEMPTS, OPENAI_SIZES } from './render.js';
+import { buildOutpaintInputs, EXTEND, toSquareOutput } from './vertical.js';
 import { checkPrompt, parseCheck, decide } from './check.js';
 import { writeBatchMetaCopy, defaultMetaCopyDeps, META_COPY_FILE } from './meta-copy.js';
 import { writeMasterSheet } from './master-sheet.js';
 import {
   DEFAULT_OUT_ROOT, messageFolder, batchDirName, conceptDirName, imageName, loadUsage, saveUsage,
-  ensureDir, scenesMarkdown, mergeRunRecord, VERTICAL_DIR, FEED_DIR, RECORDS_DIR, libraryImageName, adCopyName,
+  ensureDir, scenesMarkdown, mergeRunRecord, VERTICAL_DIR, SQUARE_DIR, FEED_DIR, RECORDS_DIR, libraryImageName, adCopyName,
 } from './output.js';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// Every kept 4:5 ad also gets a 9:16 version, so the cap covers both ratios.
-export const DEFAULT_MAX_RENDERS = 240;
+// Every kept 4:5 ad also gets a 9:16 and a 1:1 version, so the cap covers all three ratios.
+export const DEFAULT_MAX_RENDERS = 360;
 export const DEFAULT_CONCURRENCY = 4;
 
 export function parseArgs(argv) {
-  const args = { batchFile: null, dryRun: false, out: DEFAULT_OUT_ROOT, maxRenders: DEFAULT_MAX_RENDERS, concurrency: DEFAULT_CONCURRENCY, copy: true, rewriteCopy: false, copyOnly: null, landing: null };
+  const args = { batchFile: null, dryRun: false, out: DEFAULT_OUT_ROOT, maxRenders: DEFAULT_MAX_RENDERS, concurrency: DEFAULT_CONCURRENCY, copy: true, rewriteCopy: false, copyOnly: null, landing: null, square: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') args.dryRun = true;
     else if (a === '--no-social') { /* accepted for old commands; nothing is queued any more */ }
     else if (a === '--no-copy') args.copy = false;
+    else if (a === '--no-square') args.square = false;
     else if (a === '--rewrite-copy') args.rewriteCopy = true;
     else if (a === '--copy-only') args.copyOnly = resolve(argv[++i] || '');
     else if (a === '--landing') args.landing = argv[++i] || null;
@@ -157,18 +162,20 @@ async function pool(items, n, fn) {
 
 /**
  * Render one scene: up to two OpenAI tries, then Gemini; keep the first that passes.
- * job.fromImage (a kept 4:5 file) makes its 9:16 version instead: the 4:5 is placed on
- * a 9:16 canvas and only the empty bands are generated (vertical.js). The check still
- * compares every render against the real product photos only, plus the 9:16 bands.
+ * job.fromImage (a kept 4:5 file) makes its job.toRatio version instead (9:16 by default,
+ * or 1:1): the 4:5 is placed on that canvas and only the empty bands are generated
+ * (vertical.js). The check still compares every render against the real product photos
+ * only, plus the 9:16 bands on a 9:16.
  */
 export async function renderScene({ job, clients, budget, refCache, log }) {
-  const { product, concept, scene, form, style = 'photo', fromImage = null } = job;
-  const ratio = fromImage ? '9:16' : '4:5';
+  const { product, concept, scene, form, style = 'photo', fromImage = null, toRatio = '9:16' } = job;
+  const ratio = fromImage ? toRatio : '4:5';
+  if (fromImage && !EXTEND[ratio]) throw new Error(`ad-batch: cannot extend a 4:5 to ${ratio}`);
   const built = buildPrompt({ product, concept, scene, form, style });
   const { shown } = built;
   const refs = built.refs;
-  const prompt = fromImage ? OUTPAINT_PROMPT : built.prompt;
-  const outpaint = fromImage ? await buildOutpaintInputs(fromImage) : null;
+  const prompt = fromImage ? EXTEND[ratio].prompt : built.prompt;
+  const outpaint = fromImage ? await buildOutpaintInputs(fromImage, ratio) : null;
   const attempts = [];
   let last = null;
   for (const engine of ATTEMPTS) {
@@ -179,8 +186,8 @@ export async function renderScene({ job, clients, budget, refCache, log }) {
     try {
       if (outpaint) {
         r = engine === 'openai'
-          ? await renderOpenAIOutpaint({ apiKey: clients.openaiKey, prompt, image: outpaint.canvas, mask: outpaint.mask })
-          : await renderGeminiOutpaint({ gemini: clients.gemini, prompt: GEMINI_OUTPAINT_PROMPT, image: outpaint.greyCanvas });
+          ? await renderOpenAIOutpaint({ apiKey: clients.openaiKey, prompt, image: outpaint.canvas, mask: outpaint.mask, size: OPENAI_SIZES[ratio] })
+          : await renderGeminiOutpaint({ gemini: clients.gemini, prompt: EXTEND[ratio].geminiPrompt, image: outpaint.greyCanvas, aspectRatio: ratio });
       } else {
         r = engine === 'openai'
           ? await renderOpenAI({ apiKey: clients.openaiKey, prompt, refs })
@@ -212,22 +219,33 @@ export async function renderScene({ job, clients, budget, refCache, log }) {
 }
 
 /**
- * The 9:16 version of one kept 4:5 ad, written to okPath (the theme's 9x16/ folder) or,
- * when it fails the check, to rejectPath. Same retries, same check. A failure keeps the
- * 4:5 ad and is recorded, never thrown: the 4:5 is already paid for and on disk.
+ * The 9:16 (or, with ratio '1:1', the 1080x1080 square) version of one kept 4:5 ad,
+ * written to okPath (the theme's 9x16/ or 1x1/ folder) or, when it fails the check, to
+ * rejectPath. Same retries, same check. A failure keeps the 4:5 ad and is recorded,
+ * never thrown: the 4:5 is already paid for and on disk.
  */
-export async function renderVertical({ job, fromImage, okPath, rejectPath, clients, budget, refCache, log }) {
+export async function renderExtension({ job, fromImage, ratio = '9:16', okPath, rejectPath, clients, budget, refCache, log }) {
   let v;
-  try { v = await renderScene({ job: { ...job, fromImage }, clients, budget, refCache, log }); }
+  try { v = await renderScene({ job: { ...job, fromImage, toRatio: ratio }, clients, budget, refCache, log }); }
   catch (err) { v = { ok: false, model: null, buffer: null, reasons: [err.message], attempts: [] }; }
   let file = null;
   if (v.buffer) {
     file = v.ok ? okPath : rejectPath;
     ensureDir(dirname(file));
-    writeFileSync(file, v.buffer);
+    let out = v.buffer;
+    if (ratio === '1:1') {
+      try { out = await toSquareOutput(v.buffer); }
+      catch (err) { log(`    could not resize the square: ${err.message}`); }
+    }
+    writeFileSync(file, out);
   }
-  log(`     ${v.ok ? '✅' : '❌'} 9:16 ${basename(okPath)}${v.ok ? '' : ` — ${v.reasons.join('; ')}`}`);
+  log(`     ${v.ok ? '✅' : '❌'} ${ratio} ${basename(okPath)}${v.ok ? '' : ` — ${v.reasons.join('; ')}`}`);
   return { ok: v.ok, model: v.model, file, reasons: v.reasons, attempts: v.attempts };
+}
+
+/** The 9:16 version of one kept 4:5 ad (kept for existing callers). */
+export function renderVertical(opts) {
+  return renderExtension({ ...opts, ratio: '9:16' });
 }
 
 /** Write meta-copy.md for a batch folder and stamp the outcome into its run.json. Never throws. */
@@ -245,7 +263,7 @@ export async function writeCopyForBatch(batchDir, record, { rewrite = false, log
     writeFileSync(runPath, JSON.stringify({ ...run, metaCopy: outcome }, null, 2));
   } catch (err) { log(`⚠ could not record the meta copy outcome in run.json: ${err.message}`); }
   // In the library the records live in <theme>/_records/<batch>/; the copy is also put
-  // beside the theme's 4x5 and 9x16 folders, where whoever builds the ads will look.
+  // beside the theme's 4x5, 9x16 and 1x1 folders, where whoever builds the ads will look.
   try {
     const src = join(batchDir, META_COPY_FILE);
     if (basename(dirname(batchDir)) === RECORDS_DIR && existsSync(src)) {
@@ -302,7 +320,8 @@ export async function main(argv = process.argv.slice(2), { log = console.log, co
       log(`\n"${p.concept.headline}"${p.concept.subhead ? ' / ' + p.concept.subhead : ''}${p.concept.cta ? ` [${p.concept.cta}]` : ''}`);
       p.scenes.forEach((s, i) => log(`  ${String(i + 1).padStart(2)}. [${s.source}/${s.family}] ${s.id}: ${s.scene.slice(0, 90)}`));
     }
-    log(`\nDry run: ${totalRenders} ads planned, each at 4:5 and 9:16 (≥${totalRenders * 2} renders, ≤${Math.min(totalRenders * 2 * ATTEMPTS.length, args.maxRenders)} with retries).`);
+    const ratios = args.square ? 3 : 2;
+    log(`\nDry run: ${totalRenders} ads planned, each at 4:5, 9:16${args.square ? ' and 1:1 (1080x1080)' : ''} (≥${totalRenders * ratios} renders, ≤${Math.min(totalRenders * ratios * ATTEMPTS.length, args.maxRenders)} with retries).`);
     log('\nFirst prompt:\n' + buildPrompt({ product, concept: plans[0].concept, scene: plans[0].scenes[0], form: batch.form, style: batch.style }).prompt);
     return { dryRun: true, plans };
   }
@@ -352,17 +371,20 @@ export async function main(argv = process.argv.slice(2), { log = console.log, co
       }
       log(`  ${r.ok ? '✅' : '❌'} ${name}${r.ok ? ` (${r.model})` : ` — ${r.reasons.join('; ')}`}`);
       if (r.ok && scene.source === 'library') usage[scene.id] = new Date().toISOString();
-      const vertical = r.ok ? await renderVertical({ job: { product, concept: plan.concept, scene, form: batch.form, style: batch.style }, fromImage: r.path, okPath: join(themeDir, VERTICAL_DIR, libName), rejectPath: join(dir, '_rejected', `9x16-${name}`), clients, budget, refCache, log }) : null;
-      return { ...r, scene, buffer: undefined, vertical };
+      const job = { product, concept: plan.concept, scene, form: batch.form, style: batch.style };
+      const vertical = r.ok ? await renderExtension({ job, fromImage: r.path, ratio: '9:16', okPath: join(themeDir, VERTICAL_DIR, libName), rejectPath: join(dir, '_rejected', `9x16-${name}`), clients, budget, refCache, log }) : null;
+      const square = r.ok && args.square ? await renderExtension({ job, fromImage: r.path, ratio: '1:1', okPath: join(themeDir, SQUARE_DIR, libName), rejectPath: join(dir, '_rejected', `1x1-${name}`), clients, budget, refCache, log }) : null;
+      return { ...r, scene, buffer: undefined, vertical, square };
     });
     const kept = results.filter(r => r.ok);
     const keptVertical = kept.filter(r => r.vertical?.ok);
     writeFileSync(join(dir, 'scenes.md'), scenesMarkdown({ concept: plan.concept, results }));
     record.concepts.push({
       ...plan.concept, dir, degraded: plan.degraded, kept: kept.length, rejected: results.length - kept.length,
-      images: results.map(r => ({ scene: r.scene, ok: r.ok, model: r.model, file: r.path || null, reasons: r.reasons, notes: r.notes, attempts: r.attempts, shown: r.shown, vertical: r.vertical })),
+      images: results.map(r => ({ scene: r.scene, ok: r.ok, model: r.model, file: r.path || null, reasons: r.reasons, notes: r.notes, attempts: r.attempts, shown: r.shown, vertical: r.vertical, square: r.square })),
     });
-    log(`  ${kept.length}/${results.length} kept · 9:16 ${keptVertical.length}/${kept.length}`);
+    const keptSquare = kept.filter(r => r.square?.ok);
+    log(`  ${kept.length}/${results.length} kept · 9:16 ${keptVertical.length}/${kept.length}${args.square ? ` · 1:1 ${keptSquare.length}/${kept.length}` : ''}`);
   }
 
   saveUsage(args.out, usage);

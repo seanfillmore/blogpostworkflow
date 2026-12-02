@@ -13,7 +13,9 @@ export const GEMINI_IMAGE_MODEL = CREATIVE_MODELS.adBatch.fallbackImageGen;
 // gpt-image-2 accepts custom sizes in multiples of 16. 4:5 is Meta's feed size; 9:16 is
 // Stories and Reels (2026-11-07: Reels and Stories took 38% of 30-day spend while every
 // static was 4:5, so every kept ad now also gets a 9:16 version).
-export const OPENAI_SIZES = { '4:5': '1088x1360', '9:16': '1088x1936' };
+// 1:1 is the square canvas a kept 4:5 is extended onto (1360 = the 4:5's height); it is
+// resized to 1080x1080 before it is saved (vertical.js toSquareOutput).
+export const OPENAI_SIZES = { '4:5': '1088x1360', '9:16': '1088x1936', '1:1': '1360x1360' };
 export const OPENAI_SIZE = OPENAI_SIZES['4:5'];
 
 // USD per 1M image tokens. developers.openai.com/api/docs/pricing (read 2026-10-06)
@@ -67,7 +69,7 @@ export async function renderGemini({ gemini, prompt, refs, aspectRatio = '4:5' }
 
 /**
  * Masked edit: fill the transparent parts of `image` (a PNG buffer) where `mask` is
- * transparent, keeping the rest. Used to extend a kept 4:5 ad to 9:16 (vertical.js).
+ * transparent, keeping the rest. Used to extend a kept 4:5 ad to 9:16 or 1:1 (vertical.js).
  */
 export async function renderOpenAIOutpaint({ apiKey, prompt, image, mask, size = OPENAI_SIZES['9:16'], fetchImpl = fetch }) {
   if (!apiKey) throw new Error('no OPENAI_API_KEY');
@@ -89,12 +91,12 @@ export async function renderOpenAIOutpaint({ apiKey, prompt, image, mask, size =
 }
 
 /** Gemini takes no mask: it gets the canvas with flat grey bands and is told to replace them. */
-export async function renderGeminiOutpaint({ gemini, prompt, image }) {
+export async function renderGeminiOutpaint({ gemini, prompt, image, aspectRatio = '9:16' }) {
   if (!gemini) throw new Error('no GEMINI_API_KEY');
   const res = await gemini.models.generateContent({
     model: GEMINI_IMAGE_MODEL,
     contents: [{ role: 'user', parts: [{ inlineData: { data: image.toString('base64'), mimeType: 'image/png' } }, { text: prompt }] }],
-    config: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { imageSize: '2K', aspectRatio: '9:16' } },
+    config: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { imageSize: '2K', aspectRatio } },
   });
   const img = res?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
   if (!img) throw new Error('Gemini returned no image');
