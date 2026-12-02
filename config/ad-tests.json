@@ -78,6 +78,39 @@
         "minActive": 3
       },
       "cadence": "New creatives go in once a week on MONDAY in one batch, never daily (every new ad pulls delivery while it learns). Graduates move to a scaling campaign by post ID."
+    },
+    {
+      "name": "Product test: lotion vs cream (Dec 2026)",
+      "adAccount": "act_946015593265647",
+      "startDate": "2026-12-02",
+      "endDate": "2026-12-29",
+      "_note": "Ecommerce Alley method, run by Sean from 2026-12-01 (David out). CBO, $84/day (3 x the $28 target CPA), broad US, no exclusions, purchase event, 7d click/1d view. Three themed ad sets: Cream_IngredientCount and Cream_StopReapplying (each the proven winner plus 4 new iterations) and Lotion_IngredientCount (5 new). Declared a CAPPED INVESTMENT by Sean on 2026-12-01: CAP was 94% vs the 25-30% TAP band; limit $2,352 enforced as the campaign spend_cap, ending 2026-12-29, re-run TAPs/CAPs every Monday. Replaced PD_Evergreen_7_HV_AllProducts (paused).",
+      "landingTags": [
+        "utm_campaign=RSC_ProductTest_LotionVsCream_2026-12"
+      ],
+      "targetCpa": 28,
+      "campaigns": [
+        {
+          "id": "120250559587010173",
+          "label": "Lotion vs cream product test ($84/day CBO)"
+        }
+      ],
+      "rules": {
+        "_note": "Campaign rules REPORT only.",
+        "minImpressionsForCtr": 5000,
+        "minLinkCtr": 0.008,
+        "maxSpendWithoutPurchase": 560,
+        "maxCostPerPurchase": 56,
+        "costPerPurchaseAfter": 2
+      },
+      "killSwitch": {
+        "_note": "Method rule: judge AD SETS, never single ads. Kill when it has run 7 days AND spent past 10 x the low end of the $28-56 target range AND sits above $56 per purchase. Paused only on the Monday change day.",
+        "minDays": 7,
+        "minSpend": 280,
+        "maxCostPerPurchase": 56,
+        "weekday": 1
+      },
+      "cadence": "One batch of changes every Monday: TAPs/CAPs, ad-set kill-switch review, and one new themed AdLab ad set with 5-10 creatives."
     }
   ]
 }

@@ -28,6 +28,13 @@
  * `perCreative: true` and a test-level `graduation` block adds a per-ad readout
  * against the graduation rule (lib/ad-test-rules.js evaluateGraduation).
  *
+ * A test with a `killSwitch` block follows the Ecommerce Alley method instead (Sean,
+ * 2026-12-01): ad sets, never single ads, are judged; one is killed when it has run
+ * `minDays`, spent `minSpend` (10 x the low end of the target CPA) and sits above
+ * `maxCostPerPurchase` (the high end). It is reported daily and paused only on the
+ * weekly change day (`weekday`, UTC, default Monday), because the method batches
+ * every change once a week.
+ *
  * Cron: DAILY_AD_TEST_MONITOR, 12:10 UTC (scripts/setup-cron.sh).
  * Requires META_USER_ACCESS_TOKEN (and TRYBE_API_KEY for Trybe tests) in .env.
  */
@@ -38,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { isDirectRun } from '../../lib/is-direct-run.js';
 import { notify } from '../../lib/notify.js';
 import { listCreatorPerformance } from '../../lib/trybe.js';
-import { evaluateRules, metaPurchaseCount, taggedOrders, renderTestLines, evaluateGraduation, metaAddToCartCount, adOrderTag, readoutDue, renderCreativeLines, evaluateKill, planPauses, shortCreativeName } from '../../lib/ad-test-rules.js';
+import { evaluateRules, metaPurchaseCount, taggedOrders, renderTestLines, evaluateGraduation, metaAddToCartCount, adOrderTag, readoutDue, renderCreativeLines, evaluateKill, planPauses, shortCreativeName, evaluateAdSetKill, isChangeDay } from '../../lib/ad-test-rules.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONFIG_PATH = join(ROOT, 'config', 'ad-tests.json');
@@ -152,6 +159,21 @@ export async function checkTest(test, {
         };
       });
     }
+    if (test.killSwitch) {
+      // One theme per ad set; its orders arrive tagged utm_term=<ad set name> (url_tags).
+      const sets = await graph(`${c.id}/adsets`, token, { fields: 'name,effective_status,start_time,created_time', limit: '100' }, fetchImpl);
+      const bySet = await graph(`${c.id}/insights`, token, {
+        level: 'adset', time_range: { since: test.startDate, until }, limit: '100', fields: 'adset_id,spend,actions',
+      }, fetchImpl);
+      const seen = new Map((bySet.data || []).map((x) => [x.adset_id, x]));
+      row.adSets = (sets.data || []).map((s) => {
+        const x = seen.get(s.id) || {};
+        const shopify = ordersFor(`utm_term=${s.name}`).length;
+        const purchases = Math.max(shopify, metaPurchaseCount(x.actions));
+        const am = { spend: Number(x.spend) || 0, purchases, startTime: s.start_time || s.created_time };
+        return { id: s.id, name: s.name, status: s.effective_status, ...am, kill: evaluateAdSetKill(am, test.killSwitch, now) };
+      });
+    }
     rows.push(row);
   }
 
@@ -201,9 +223,26 @@ async function main() {
         for (const c of held) pausedLines.push(`  KEPT RUNNING (would leave fewer than ${test.kill.minActive ?? 3} active): ${shortCreativeName(c.name)} · ${c.kill}`);
       }
     }
+    // Ad-set kill switch: judged daily, applied only on the weekly change day.
+    const adSetLines = [];
+    if (test.killSwitch) {
+      const changeDay = isChangeDay(now, test.killSwitch.weekday ?? 1);
+      for (const row of r.rows) {
+        for (const s of row.adSets || []) {
+          if (s.status !== 'ACTIVE') continue;
+          const head = `${s.name}: $${s.spend.toFixed(2)} spent · ${s.purchases} purchase(s)${s.purchases ? ` · $${(s.spend / s.purchases).toFixed(2)} each` : ''}`;
+          if (!s.kill) { adSetLines.push(`  ad set ${head}`); continue; }
+          if (!changeDay) { pausedLines.push(`  KILL ON THE NEXT CHANGE DAY: ${head} · ${s.kill}`); continue; }
+          const err = send ? await pauseAd(s.id, token) : 'dry run (no --notify), not paused';
+          if (!err) s.status = 'PAUSED';
+          pausedLines.push(`  ${err ? 'COULD NOT PAUSE' : 'PAUSED'} AD SET: ${head} · ${s.kill}${err ? ` (${err})` : ''}`);
+        }
+      }
+    }
     if (pausedLines.length) paused.push(`${test.name}:`, ...pausedLines, '');
     // The daily spend check: one line per perCreative test, every day.
     for (const row of r.rows) {
+      if (row.adSets && !row.creatives) daily.push(`${test.name} · ${row.label}: $${row.spend.toFixed(2)} spent to date · ${row.shopifyPurchases} Shopify / ${row.metaPurchases} Meta purchase(s) · ${row.adSets.filter((s) => s.status === 'ACTIVE').length} ad sets running`, ...adSetLines);
       if (!row.creatives) continue;
       const active = row.creatives.filter((c) => c.status === 'ACTIVE').length;
       const ready = row.creatives.filter((c) => c.status === 'ACTIVE' && c.eval.status === 'ready').length;
@@ -231,7 +270,7 @@ async function main() {
   if (daily.length || paused.length) {
     const n = paused.filter((l) => l.includes('PAUSED:')).length;
     const dbody = [...daily, '', ...(paused.length
-      ? [...paused, 'Rule: a creative that spends about one average order with no add to cart or purchase is paused the same morning. Re-enable in Ads Manager to overrule.']
+      ? [...paused, 'Rules: a test with kill.autoPause pauses a creative that spends about one average order with no add to cart or purchase. A test with killSwitch pauses a whole AD SET only on its weekly change day, once it has run 7 days, spent past the kill switch and sits outside the target range. Re-enable in Ads Manager to overrule.']
       : ['No losing creatives to pause today.'])].join('\n').trim();
     const dsubject = `Ad tests daily check${n ? `: paused ${n} losing creative(s)` : ': nothing paused'}`;
     console.log(`${dsubject}\n${dbody}\n`);
