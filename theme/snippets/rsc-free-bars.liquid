@@ -1,0 +1,8 @@
+{%- comment -%}
+  Adds the 3 free Pure Unscented bars to the cart automatically while the
+  "3 free Pure Unscented bars with any order" discount runs (ends Jan 5 2027,
+  23:59:59 PST). Logic and rules: assets/rsc-free-bars.js.
+  Installed by scripts/upload-free-bars-theme.mjs, rendered before </body>.
+  After January 2027 it does nothing and can be removed with that script's --remove.
+{%- endcomment -%}
+<script src="{{ 'rsc-free-bars.js' | asset_url }}" defer="defer"></script>

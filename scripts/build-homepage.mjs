@@ -381,6 +381,7 @@ export function promoSettings(pr) {
     promo_enabled: true, promo_kicker: pr.kicker, promo_heading: pr.heading, promo_text: pr.text,
     promo_cta_label: pr.cta_label, promo_cta_url: pr.cta_url, promo_add_label: pr.add_label ?? '', promo_add_url: pr.add_url ?? '',
     promo_pack_handle: pr.pack_handle ?? '', promo_pack_variant: pr.pack_variant ?? '', promo_pack_label: pr.pack_label ?? '',
+    promo_end: pr.end ? String(Date.parse(pr.end) / 1000) : '',
     promo_fine: pr.fine ?? '', promo_image_desktop: pr.image_desktop, promo_image_mobile: pr.image_mobile, promo_image_alt: pr.image_alt,
     ...(pr.alt ? {
       promo_alt_start: String(Date.parse(pr.alt.start) / 1000), promo_alt_end: String(Date.parse(pr.alt.end) / 1000),

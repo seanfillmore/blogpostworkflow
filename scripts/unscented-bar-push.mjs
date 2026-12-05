@@ -51,7 +51,9 @@ export const BF = {
   title: '3 free Pure Unscented bars with any order',
   oldTitles: ['Black Friday: 3 free Pure Unscented bars on $45+'],
   minQty: '1', qty: '3',
-  startsAt: '2026-11-27T08:00:00Z', endsAt: null,
+  // 2026-12-05 (Sean): runs until Jan 5 (23:59:59 PST). Set on the live discount the
+  // same day; this script only uses it when it has to re-create the discount.
+  startsAt: '2026-11-27T08:00:00Z', endsAt: '2027-01-06T07:59:59Z',
 };
 export const SIXTY_ENDS_AT = BF.startsAt;
 export const PRICE_CHANGES = [

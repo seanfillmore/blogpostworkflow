@@ -50,6 +50,9 @@
 {%- assign hhs_ratio = section.settings.image_desktop.aspect_ratio | default: 2.357 -%}
 {%- assign promo_on = false -%}
 {%- if section.settings.promo_enabled and section.settings.promo_image_desktop != blank -%}{%- assign promo_on = true -%}{%- endif -%}
+{%- comment -%} promo_end (unix seconds): the slide comes down by itself when the offer ends. {%- endcomment -%}
+{%- assign promo_end_s = section.settings.promo_end | plus: 0 -%}
+{%- if promo_end_s > 0 -%}{%- assign promo_now_s = 'now' | date: '%s' | plus: 0 -%}{%- if promo_now_s > promo_end_s -%}{%- assign promo_on = false -%}{%- endif -%}{%- endif -%}
 {%- if promo_on -%}
 <div class="hhs-car" data-hhs-car style="--hhs-ratio: {{ hhs_ratio }};" role="region" aria-roledescription="carousel" aria-label="Featured">
   <div class="hhs-car__track" data-hhs-track>
@@ -274,6 +277,7 @@
     { "type": "image_picker", "id": "promo_image_desktop", "label": "Promo image (desktop, wide 21:9)" },
     { "type": "image_picker", "id": "promo_image_mobile", "label": "Promo image (mobile, 4:5)" },
     { "type": "text", "id": "promo_image_alt", "label": "Promo image alt text" },
+    { "type": "text", "id": "promo_end", "label": "Hide the promo slide after (unix seconds, blank = never)" },
     { "type": "header", "content": "Dated promo variant" },
     { "type": "text", "id": "promo_alt_start", "label": "Start (unix seconds)" },
     { "type": "text", "id": "promo_alt_end", "label": "End (unix seconds)" },

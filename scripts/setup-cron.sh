@@ -644,6 +644,12 @@ GIVEAWAY_PUBLISH_OFFER_PAGE="30 19 16 9 * cd \"$PROJECT_DIR\" && $NODE scripts/g
 # what makes the missing year field harmless: it fires again in 2027 and exits.
 DATED_SOAP_ANNOUNCEMENT="10 8 27 11 * cd \"$PROJECT_DIR\" && $NODE scripts/soap-announcement-switch.mjs --apply >> data/reports/scheduler/soap-announcement.log 2>&1"
 
+# Free-soap offer end (Sean, 2026-12-05: run it until Jan 5). The discount, the homepage
+# slide and the cart auto-add stop by date on their own; the announcement bar cannot, so
+# this hides its soap line once at 08:15 UTC Jan 6 (00:15 PST, after the 23:59:59 PST end).
+# Refuses before the end and does nothing after 2027-01-31, so the yearless line is harmless.
+DATED_SOAP_OFFER_END="15 8 6 1 * cd \"$PROJECT_DIR\" && $NODE scripts/soap-offer-end.mjs --apply >> data/reports/scheduler/soap-offer-end.log 2>&1"
+
 # (A SECOND DAILY_GIVEAWAY_NUDGE definition lived here, identical to the one
 # above it and silently overriding it — two comment blocks, one job. Both were
 # removed together on 2026-08-24; see the retirement note above.)
@@ -759,6 +765,7 @@ $GIVEAWAY_PRE_CLOSE_RECONCILE
 $GIVEAWAY_CLOSE_ENTRY_PERIOD
 $GIVEAWAY_PUBLISH_OFFER_PAGE
 $DATED_SOAP_ANNOUNCEMENT
+$DATED_SOAP_OFFER_END
 "
 
 echo "Installing cron jobs..."
