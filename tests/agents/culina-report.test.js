@@ -40,7 +40,7 @@ const AS = 'B0CULINA01'; // soap single
 const AR = 'B0RSCLOT01'; // RSC lotion
 
 const config = {
-  to: 'travis@traviswales.com', cc: ['sean@realskincare.com'], from: 'sean@realskincare.com',
+  to: 'travis@traviswales.com', cc: ['sean@realskincare.com'], alerts_cc: ['culinaoffice@gmail.com'], from: 'sean@realskincare.com',
   cover_target_days: [90, 120], alert_below_days: 60, lead_time_days: 14, sourced_lead_time_days: 45,
   sourced_components: ['chain mail scrubber'], goal_monthly: [75000, 100000], goal_by: '2027-11',
   launches: [{ name: 'Chainmail scrubber', start_monthly_units: 300 }, { name: 'Five piece' }, { name: 'First run', initial_units: 100 }],
@@ -244,7 +244,7 @@ test('alerts dry run never writes alerts-state.json; --apply writes after sendin
   await run(['--alerts', '--apply'], deps);
   assert.equal(mail.length, 1);
   assert.equal(mail[0].msg.to, 'travis@traviswales.com');
-  assert.deepEqual(mail[0].msg.cc, ['sean@realskincare.com']);
+  assert.deepEqual(mail[0].msg.cc, ['sean@realskincare.com', 'culinaoffice@gmail.com']);
   assert.equal(mail[0].opts.via, 'resend');
   const state = JSON.parse(readFileSync(join(dir, 'alerts-state.json'), 'utf8'));
   assert.equal(state[A3].lastAlertAt, '2026-11-11');
