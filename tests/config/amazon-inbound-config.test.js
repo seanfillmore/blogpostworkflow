@@ -6,12 +6,13 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const raw = read('config/amazon-inbound.json');
 const cfg = JSON.parse(raw);
 
-test('four Culina SKUs with expected units per case', () => {
+test('five Culina SKUs with expected units per case', () => {
   const got = Object.fromEntries(cfg.skus.map((s) => [s.key, [s.sku, s.units_per_case]]));
   assert.deepEqual(got, {
     '2-pack': ['BLI-029655_026708-028658-SET2_CLN_FBA', 20],
     '3-pack': ['salt_Soap_conditioner', 12],
     '4-pack': ['soap_oil_stick_salt2', 12],
+    '5-pack': ['soap_oil_stick_salt_stainless', 12],
     '6-pack': ['soap_oil_salt_stick_scrubber_brush', 12],
   });
 });
