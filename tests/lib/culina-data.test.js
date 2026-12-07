@@ -86,6 +86,23 @@ test('stock merges FBA and AWD by SKU', async () => {
   assert.deepEqual(unmapped, [{ sku: 'UNKNOWN', onhand: 9, inbound: 9 }]);
 });
 
+test('units moving between warehouses or in FC processing count as FBA stock (3-pack, 2026-12-07)', async () => {
+  // Real B08BTQK5Z9 row: 0 fulfillable, 681 in transfer (Seller Central shows 681 on hand).
+  const d = base(async (m, path) => path.includes('/fba/')
+    ? { payload: { inventorySummaries: [
+      { asin: 'A1', sellerSku: 'S1', inventoryDetails: {
+        fulfillableQuantity: 0, inboundWorkingQuantity: 0, inboundShippedQuantity: 0, inboundReceivingQuantity: 0,
+        reservedQuantity: { totalReservedQuantity: 740, pendingCustomerOrderQuantity: 44, pendingTransshipmentQuantity: 681, fcProcessingQuantity: 15 },
+        researchingQuantity: { totalResearchingQuantity: 11 },
+        unfulfillableQuantity: { totalUnfulfillableQuantity: 2 },
+      } },
+    ] } }
+    : { inventory: [{ sku: 'S1', totalOnhandQuantity: 0, totalInboundQuantity: 22 }] });
+  const { byAsin } = await fetchStock(d);
+  // Sold (pending customer order), researching and unfulfillable units are not sellable stock.
+  assert.deepEqual(byAsin.A1, { fba: 696, awd: 0, inbound: 22 });
+});
+
 test('two SKUs on one ASIN sum', async () => {
   const d = base(async (m, path) => path.includes('/fba/')
     ? { payload: { inventorySummaries: [
