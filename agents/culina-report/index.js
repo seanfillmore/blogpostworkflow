@@ -260,12 +260,16 @@ async function gather(deps, { extraDays = 0 } = {}) {
   return { now, today, listings, culinaAsins, stock, daily, seasonal, items, comps, sourceErrors, notes };
 }
 
-function recipients(deps, to) {
-  return to ? { to } : { to: deps.config.to, cc: deps.config.cc };
+// `alerts_cc` (weekly stock alert only) is added to the CC; the monthly report
+// (P&L included) keeps `cc`. culinaoffice@gmail.com receives the alert (Sean, 2026-12-07).
+function recipients(deps, to, { alert = false } = {}) {
+  if (to) return { to };
+  const cc = [...[].concat(deps.config.cc || []), ...(alert ? [].concat(deps.config.alerts_cc || []) : [])];
+  return { to: deps.config.to, cc };
 }
 
-async function send(deps, rendered, to) {
-  return deps.sendMail(deps.creds, { ...recipients(deps, to), subject: rendered.subject, text: rendered.text, html: rendered.html, agent: 'culina-report', fromName: FROM_NAME },
+async function send(deps, rendered, to, opts) {
+  return deps.sendMail(deps.creds, { ...recipients(deps, to, opts), subject: rendered.subject, text: rendered.text, html: rendered.html, agent: 'culina-report', fromName: FROM_NAME },
     { via: 'resend', resendKey: deps.resendKey });
 }
 
@@ -435,7 +439,7 @@ async function runAlerts(args, deps) {
   let sent = false;
   if (args.apply) {
     if (decision.send) {
-      await send(deps, rendered, args.to);
+      await send(deps, rendered, args.to, { alert: true });
       sent = true;
     }
     // A --to test send must not silence the real alert for a week.
