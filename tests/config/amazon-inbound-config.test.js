@@ -36,3 +36,8 @@ test('gitignore and offsite backup wiring', () => {
   assert.match(read('.gitignore'), /^data\/amazon-inbound\/$/m);
   assert.ok(read('scripts/backup-snapshots-offsite.sh').includes('data/amazon-inbound'));
 });
+
+test('expiration-dated packs: 2-pack, 4-pack and 5-pack at 3 years (Sean, 2026-12-07)', () => {
+  const dated = Object.fromEntries(cfg.skus.filter((s) => s.expiration_years).map((s) => [s.key, s.expiration_years]));
+  assert.deepEqual(dated, { '2-pack': 3, '4-pack': 3, '5-pack': 3 });
+});
