@@ -78,6 +78,7 @@ import {
 import { clusterForCollection } from '../collection-content-optimizer/lib/cluster-mapper.js';
 import { sortProductCandidates } from './lib/sort.js';
 import { gateGeneratedCopy } from '../../lib/seo-copy-gate-loop.js';
+import { withoutOtherBrandQueries, otherBrandCheck, OTHER_BRAND_RULE } from '../../lib/other-brand-guard.js';
 import {
   SEO_COPY_COMPLIANCE_RULE, checkSeoCopyFields,
   renderGateSkipLines, renderGateRefusalLines, gateSkipSummaryFragment,
@@ -554,7 +555,8 @@ function formatGroundingBlock(ground) {
 }
 
 async function rewriteProductMeta(product, topQueries, gscData, ground, constraint = '', ingredients = null) {
-  const queriesFormatted = topQueries.slice(0, 5)
+  // Queries naming another company are that company's searchers (lib/other-brand-guard.js).
+  const queriesFormatted = withoutOtherBrandQueries(topQueries).slice(0, 5)
     .map((q) => `"${q.keyword}" — ${q.impressions} impr, pos #${Math.round(q.position)}, ${(q.ctr * 100).toFixed(1)}%`)
     .join('\n');
 
@@ -592,6 +594,8 @@ Also provide:
 
 ${SEO_COPY_COMPLIANCE_RULE}
 
+${OTHER_BRAND_RULE}
+
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
 Return ONLY a JSON object:
@@ -614,7 +618,8 @@ No explanation, no markdown fences.`,
 // ── page meta rewriter (GSC mode) ───────────────────────────────────────────
 
 async function rewritePageMeta(page, topQueries, gscData, constraint = '') {
-  const queriesFormatted = topQueries.slice(0, 5)
+  // Queries naming another company are that company's searchers (lib/other-brand-guard.js).
+  const queriesFormatted = withoutOtherBrandQueries(topQueries).slice(0, 5)
     .map((q) => `"${q.keyword}" — ${q.impressions} impr, pos #${Math.round(q.position)}, ${(q.ctr * 100).toFixed(1)}%`)
     .join('\n');
 
@@ -650,6 +655,8 @@ Also provide:
 
 ${SEO_COPY_COMPLIANCE_RULE}
 
+${OTHER_BRAND_RULE}
+
 ${ingredientGroundingRule({ handle: page.handle, title: page.title })}
 
 ${SEO_COPY_LENGTH_RULE}
@@ -675,7 +682,8 @@ No explanation, no markdown fences.`,
 // ── product title rewriter (GSC-driven keyword enrichment) ──────────────────
 
 async function rewriteProductTitle(product, topQueries, gscData, ground, constraint = '', ingredients = null) {
-  const queriesFormatted = topQueries.slice(0, 8)
+  // Queries naming another company are that company's searchers (lib/other-brand-guard.js).
+  const queriesFormatted = withoutOtherBrandQueries(topQueries).slice(0, 8)
     .map((q) => `"${q.keyword}" — ${q.impressions} impr, pos #${Math.round(q.position)}`)
     .join('\n');
 
@@ -715,6 +723,8 @@ DO NOT:
 - Make it longer than 70 characters
 
 ${SEO_COPY_COMPLIANCE_RULE}
+
+${OTHER_BRAND_RULE}
 
 ${SEO_COPY_LENGTH_RULE}
 ${constraint ? `\n${constraint}\n` : ''}
@@ -830,7 +840,7 @@ async function optimizeTitlesMode() {
         {
           extract: (p) => ({ 'product title': p?.new_title }),
           required: ['product title'],
-          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title })],
+          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title }), otherBrandCheck()],
         },
       );
       if (!gated.ok) {
@@ -1033,7 +1043,7 @@ async function fromGscMode() {
         {
           extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description }),
           required: ['title'],
-          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title })],
+          extraChecks: [ingredientAbsenceCheck(ingredients), ingredientGroundingCheck({ handle: c.handle, title: c.title }), otherBrandCheck()],
           // `meta` is the SERP snippet; the truncation check rides inside the
           // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
           // declared — the theme appends a suffix to the rendered <title>.
@@ -1157,7 +1167,7 @@ async function pagesFromGscMode() {
         {
           extract: (p) => ({ title: p?.seo_title, meta: p?.seo_description, 'page summary': p?.summary }),
           required: ['title'],
-          extraChecks: [ingredientGroundingCheck({ handle: c.handle, title: c.title })],
+          extraChecks: [ingredientGroundingCheck({ handle: c.handle, title: c.title }), otherBrandCheck()],
           // `meta` is the SERP snippet; the truncation check rides inside the
           // existing two-attempt budget (lib/seo-copy-length.js). `title` is not
           // declared — the theme appends a suffix to the rendered <title>.
