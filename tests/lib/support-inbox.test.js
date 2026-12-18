@@ -90,3 +90,31 @@ test('the agent claims a message before sending and never imports the SDK', () =
   assert.ok(!src.includes('@anthropic-ai/sdk'));
   assert.match(src, /isDirectRun\(import\.meta\.url\)/);
 });
+
+import { answerProblems, customerEscalations, answerReplyText } from '../../lib/support-inbox.js';
+
+const FACTS = JSON.stringify({ products: [{ title: 'Coconut Oil Deodorant', variants: ['Calming Lavender: $15.00'] }], standing_brand_facts: ['Free US shipping on orders over $45'] });
+
+test('simple questions are answered unless the customer raises a reaction, damage, legal or a complaint', () => {
+  const q = (text) => decide({ msg: msg({ text }), model: { category: 'simple_question', reason: 'scents' }, now: NOW });
+  assert.equal(q('What scents does the deodorant come in?').action, 'answer');
+  assert.equal(q('I got a rash, what scents are gentler?').action, 'forward');
+  assert.equal(q('My jar arrived broken, do you sell a bigger size?').action, 'forward');
+  assert.deepEqual(customerEscalations(msg({ text: 'Can I pay with PayPal?' })), []);
+});
+
+test('answer checks: facts-only numbers, no promises, no outside links, no claims, no other brands', () => {
+  assert.deepEqual(answerProblems('Our deodorant is $15.00 and shipping is free over $45. See https://www.realskincare.com/products/coconut-oil-deodorant', FACTS), []);
+  assert.match(answerProblems('It is $12.00 today.', FACTS).join(), /12\.00/);
+  assert.match(answerProblems('We can send you a replacement.', FACTS).join(), /replacement/);
+  assert.match(answerProblems('Here is a discount code for you.', FACTS).join(), /discount/);
+  assert.match(answerProblems('See https://amazon.com/x', FACTS).join(), /outside realskincare/);
+  assert.match(answerProblems('Our lotion heals eczema.', FACTS).join(), /health claim/);
+  assert.match(answerProblems('Unlike Weleda, ours is simple.', FACTS).join(), /other brand/);
+  assert.match(answerProblems('Sure \u2014 yes.', FACTS).join(), /em dash/);
+  assert.deepEqual(answerProblems('', FACTS), ['empty answer']);
+});
+
+test('answer is wrapped with greeting and sign-off in code', () => {
+  assert.match(answerReplyText('maria', 'Yes, it is.'), /^Hi Maria,\n\nYes, it is\.\n\nReal Skin Care Support/);
+});
