@@ -63,4 +63,4 @@ Output goes to the RSC creatives library in Google Drive, `My Drive/Real Skin Ca
 
 **Adding reference photos:** list them in `data/ad-batch/references.json`. Paths are relative to `data/product-images/`, which is gitignored and lives locally.
 
-Each render gets two `gpt-image-2` tries, then one Gemini try. A vision read transcribes every letter, and code decides pass or fail. See `docs/superpowers/specs/2026-10-06-ad-batch-design.md`.
+Each render gets two `gpt-image-2.6-sunburst` tries (`config/creative-models.js`; `gpt-image-2` until 2026-12-17), then one Gemini try. A vision read transcribes every letter, and code decides pass or fail. See `docs/superpowers/specs/2026-10-06-ad-batch-design.md`.

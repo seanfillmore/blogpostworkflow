@@ -32,7 +32,9 @@ export const CREATIVE_MODELS = {
   // gpt-image-2 29/29 exact headline + label text; Gemini 3 Pro 3/5 labels, so it is
   // the fallback, not the primary.
   adBatch: {
-    imageGen: 'gpt-image-2',
+    // 2026-12-15 bake-off on Culina scrub renders (same prompts, 5 models): gpt-image-2.6-sunburst
+    // had the sharpest label text, truest product shape and cleanest graphic type, ~40s vs ~106s.
+    imageGen: 'gpt-image-2.6-sunburst',
     fallbackImageGen: 'gemini-3-pro-image',
   },
 };
