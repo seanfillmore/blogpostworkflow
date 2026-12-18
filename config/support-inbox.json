@@ -1,0 +1,16 @@
+{
+  "_note": "agents/support-inbox. process_after is a hard cutoff: mail received at or before it is never read (Sean answered everything before rollout, 2026-12-17). lookback_days bounds every read, so a lost state file can re-handle at most that window.",
+  "enabled": true,
+  "process_after": "2026-12-18T03:00:00Z",
+  "lookback_days": 3,
+  "folders": ["INBOX", "Junk"],
+  "forward_to": "sean@realskincare.com",
+  "from_name": "Real Skin Care Support",
+  "max_per_run": 25,
+  "max_unshipped_days": 3,
+  "reale_repeat_days": 30,
+  "reale_links": {
+    "help_center": "https://realeactives.com/pages/help-center",
+    "contact_form": "https://realeactives.com/pages/contact-form"
+  }
+}

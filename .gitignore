@@ -413,6 +413,8 @@ data/ugc-reels/
 data/social-queue/
 # Instagram DM agent: the single-use code pool, who got which code, handled messages. Server-owned, backed up offsite with the ugc-reels set.
 data/instagram-dm/
+# agents/support-inbox: handled-message ledger (customer addresses). Server-only.
+data/support-inbox/
 
 # Google Ads Transparency research reports (scripts/google-ads-research.mjs).
 # Hand-run research output with downloaded ad images; regenerable on demand.
