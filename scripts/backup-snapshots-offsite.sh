@@ -224,6 +224,9 @@ if [[ -f "$ROOT/$REELS_LEDGER" ]]; then
   # Instagram DM agent (agents/instagram-dm): which account got which single-use
   # code. Losing it would let someone ask again and receive a second code.
   [[ -d "$ROOT/data/instagram-dm" ]] && reels_files+=("data/instagram-dm")
+  # Support inbox (agents/support-inbox): which messages were already answered.
+  # Losing it would re-answer up to config lookback_days of mail.
+  [[ -d "$ROOT/data/support-inbox" ]] && reels_files+=("data/support-inbox")
   tar czf "$reels_archive" -C "$ROOT" "${reels_files[@]}"
   push_archive "$REELS_PREFIX" "$reels_archive" 1
 else
