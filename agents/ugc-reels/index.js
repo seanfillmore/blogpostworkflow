@@ -63,6 +63,16 @@ const OUTREACH_STATE_PATH = join(ROOT, 'data', 'creator-outreach', 'state.json')
 const HOMEPAGE_PATH = join(ROOT, 'config', 'homepage.json');
 const CONFIG_PATH = join(ROOT, 'config', 'ugc-reels.json');
 
+/**
+ * Off switch (config `enabled`, default true). Sean, 2026-12-20: "Stop posting to
+ * Instagram." When false, an --apply run posts nothing; --report and --insights
+ * still run so the history stays readable. Same parse rule as the exclusions.
+ */
+export function loadEnabled(path = CONFIG_PATH) {
+  if (!existsSync(path)) return true;
+  return JSON.parse(readFileSync(path, 'utf8')).enabled !== false;
+}
+
 /** Sean's exclusions. A config that exists but will not parse throws: posting an excluded video is worse than skipping a run. */
 export function loadExcluded(path = CONFIG_PATH) {
   if (!existsSync(path)) return [];
@@ -429,6 +439,11 @@ async function main() {
     const r = await refreshInsights({ ledger, token });
     if (r.read) writeLedger(ledger);
     console.log(`insights: ${r.read} read, ${r.failed} unavailable`);
+    return;
+  }
+
+  if (args.includes('--apply') && !loadEnabled()) {
+    console.log('UGC Reels: disabled in config/ugc-reels.json (enabled: false); nothing posted.');
     return;
   }
 

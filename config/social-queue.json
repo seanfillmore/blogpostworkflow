@@ -6,8 +6,8 @@
   ],
   "_repeatNote": "An approved item whose headline (case and punctuation ignored) already posted on any platform inside this many days waits; items with a new headline go first. At three a day the same headline went up as many as 6 times in a week.",
   "repeat_headline_days": 60,
+  "_platformsNote": "Instagram removed 2026-12-20 (Sean: \"Stop posting to Instagram\"). Facebook keeps posting. Add \"instagram\" back to resume.",
   "platforms": [
-    "instagram",
     "facebook"
   ],
   "instagram_user_id": "17841428233225633",
