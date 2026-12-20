@@ -64,6 +64,8 @@ export function readConfig(path = CONFIG_PATH) {
   const c = JSON.parse(readFileSync(path, 'utf8'));
   const platforms = (c.platforms || PLATFORMS).filter((p) => PLATFORMS.includes(p));
   return {
+    // Off switch (Sean, 2026-12-20: stop posting to Instagram, then Facebook too).
+    enabled: c.enabled !== false,
     postsPerDay: Number.isInteger(c.posts_per_day) && c.posts_per_day >= 0 ? c.posts_per_day : 1,
     repeatHeadlineDays: Number.isInteger(c.repeat_headline_days) && c.repeat_headline_days >= 0 ? c.repeat_headline_days : 0,
     // Ad images post only if this is explicitly true; absent means false (Sean, 2026-11-07).
@@ -227,6 +229,10 @@ async function main() {
   if (!userToken) throw new Error('META_USER_ACCESS_TOKEN is not in .env');
   const config = readConfig();
   const apply = args.includes('--apply');
+  if (!config.enabled) {
+    console.log('Social poster: disabled in config/social-queue.json (enabled: false); nothing posted.');
+    return;
+  }
   console.log(`Social poster${apply ? '' : ' (dry run)'}: ${config.platforms.join(' + ')}, ${config.postsPerDay}/day`);
   const clients = liveClients({ userToken, igUserId: config.igUserId, pageId: config.pageId });
   const run = await runOnce({ apply, clients, config });
