@@ -129,7 +129,7 @@ test('config: defaults, and the cron line matches cron_utc', () => {
   const cfg = readConfig();
   assert.equal(cfg.postsPerDay, 1, 'one per run, three runs a week (Sean, 2026-11-03)');
   assert.equal(cfg.repeatHeadlineDays, 60);
-  assert.deepEqual(cfg.platforms, ['instagram', 'facebook']);
+  assert.deepEqual(cfg.platforms, ['facebook'], 'Instagram stopped 2026-12-20 (Sean)');
   assert.equal(cfg.pageId, '113847674946808');
   const raw = JSON.parse(readFileSync(new URL('../../config/social-queue.json', import.meta.url), 'utf8'));
   const cron = readFileSync(new URL('../../scripts/setup-cron.sh', import.meta.url), 'utf8');
