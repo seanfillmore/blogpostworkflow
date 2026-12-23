@@ -377,7 +377,7 @@ async function computeSplit(ctx, lines) {
   const fbaBySku = await readFbaBySku(deps);
   const seasonal = loadSeasonal(deps.seasonalPath, ctx.notes);
   const today = iso(deps.now()).slice(0, 10);
-  const rows = splitCases({ lines, fbaBySku, paceBySku, today, seasonal, coverDays: config.fba_cover_days });
+  const rows = splitCases({ lines, fbaBySku, paceBySku, today, seasonal, coverDays: config.fba_cover_days, fbaOnly: config.all_to_fba === true });
 
   const skus = skuTable(config);
   // Years for a dated SKU: its own config value, else the default for a SKU Amazon told us is dated.
