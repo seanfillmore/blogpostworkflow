@@ -26,6 +26,11 @@
     { "key": "3-pack", "aliases": ["3-pack", "3 pack", "three pack"], "sku": "salt_Soap_conditioner", "asin": "B08BTQK5Z9", "units_per_case": 12, "case_in": { "l": 18, "w": 10, "h": 12 }, "case_lb": 26 },
     { "key": "4-pack", "aliases": ["4-pack", "4 pack", "four pack"], "sku": "soap_oil_stick_salt2", "asin": "B08K892JQG", "units_per_case": 12, "case_in": { "l": 18, "w": 10, "h": 12 }, "case_lb": 28, "expiration_years": 3 },
     { "key": "5-pack", "aliases": ["5-pack", "5 pack", "five pack", "5 pk", "5pk", "5-pk", "5-piece", "5 piece", "five piece"], "sku": "soap_oil_stick_salt_stainless", "asin": "B08K85JN7M", "units_per_case": 12, "case_in": { "l": 18, "w": 12, "h": 10 }, "case_lb": 30, "expiration_years": 3 },
-    { "key": "6-pack", "aliases": ["6-pack", "6 pack", "six pack"], "sku": "soap_oil_salt_stick_scrubber_brush", "asin": "B08KHGYYKQ", "units_per_case": 12, "case_in": { "l": 18, "w": 10, "h": 12 }, "case_lb": 31 }
+    { "key": "6-pack", "aliases": ["6-pack", "6 pack", "six pack"], "sku": "soap_oil_salt_stick_scrubber_brush", "asin": "B08KHGYYKQ", "units_per_case": 12, "case_in": { "l": 18, "w": 10, "h": 12 }, "case_lb": 31 },
+    { "key": "8-pack", "aliases": ["8-pack", "8 pack", "eight pack", "8 pk", "8pk", "8-pk", "8-piece", "8 piece", "eight piece"], "sku": "1CG5-ARRE-86U8", "asin": "B0984W3SG3", "units_per_case": 12, "case_in": { "l": 18, "w": 10, "h": 12 }, "case_lb": 33 },
+    { "key": "oil", "aliases": ["oil", "oils", "conditioning oil", "conditioner oil", "cast iron oil"], "sku": "BLI-028658_ML00010", "asin": "B0771WC1Q1", "units_per_case": 41, "case_in": { "l": 16, "w": 8, "h": 12 }, "case_lb": 26, "expiration_years": 3 },
+    { "key": "soap", "aliases": ["soap", "soaps", "cleaning soap", "cast iron soap"], "sku": "BLI-026708_ML00480_CLN", "asin": "B071SGF6GT", "units_per_case": 41, "case_in": { "l": 16, "w": 8, "h": 12 }, "case_lb": 26, "expiration_years": 3 },
+    { "key": "salt", "aliases": ["salt", "salts", "salt scrub", "scrub", "cast iron scrub"], "sku": "1CG4-W47W-176G", "asin": "B08BTVXLXN", "units_per_case": 38, "case_in": { "l": 16, "w": 7, "h": 12 }, "case_lb": 27 },
+    { "key": "stick", "aliases": ["stick", "sticks", "seasoning stick", "conditioning stick"], "sku": "Stick_FBA", "asin": "B08CQMQQ1K", "units_per_case": 33, "case_in": { "l": 12, "w": 8, "h": 8 }, "case_lb": 8 }
   ]
 }
