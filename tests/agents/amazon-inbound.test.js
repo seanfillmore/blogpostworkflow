@@ -122,7 +122,7 @@ function setup({ mail = [mailRow()], amazon = {}, config = {}, now = NOW, dir = 
   const fetches = [];
   let t = Date.parse(now);
   const deps = {
-    config: { ...CONFIG, process_after: null, ...config },
+    config: { ...CONFIG, all_to_fba: false, process_after: null, ...config },
     request: amz.request,
     marketplaceId: 'ATVPDKIKX0DER',
     sleep: async () => {},
@@ -805,4 +805,21 @@ test('expiration guard: a SKU still refused after it carries a date fails loudly
   await run(['--apply'], deps);
   assert.equal(amz.created(), 2); // one learn-and-retry, then stop
   assert.equal(state().messages[TRAVIS_ID].step, 'failed');
+});
+
+test('all_to_fba: a pack FBA already covers is booked to FBA, no AWD handoff (Sean, 2026-12-22)', async () => {
+  const days = [];
+  for (let i = 120; i >= 1; i--) days.push({ interval: new Date(Date.parse('2026-11-12T00:00:00Z') - i * 864e5).toISOString().slice(0, 10) + 'T00:00-08:00', unitCount: 2 });
+  const four = sku('4-pack');
+  const amazon = {
+    sales: { [four.asin]: days },
+    inventory: [{ sellerSku: four.sku, asin: four.asin, inventoryDetails: { fulfillableQuantity: 1000 } }],
+  };
+  const s = setup({ amazon, config: { all_to_fba: true } });
+  await run(['--apply'], s.deps);
+  assert.equal(s.sent.length, 1);
+  assert.equal(s.sent[0].msg.to, 'culinaoffice@gmail.com');
+  const create = s.amz.calls.find((c) => c.method === 'POST' && c.path === `${V}/inboundPlans`).params;
+  assert.ok(create.items.some((i) => i.msku === four.sku));
+  assert.equal(s.state().messages[TRAVIS_ID].awdShare, undefined);
 });

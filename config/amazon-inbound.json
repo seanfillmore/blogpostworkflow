@@ -7,6 +7,7 @@
   "cc": ["travis@traviswales.com", "sean@realskincare.com"],
   "from": "sean@realskincare.com",
   "fromName": "Sean at Culina",
+  "all_to_fba": true,
   "fba_cover_days": 30,
   "default_expiration_years": 3,
   "duplicate_window_days": 7,

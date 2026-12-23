@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { splitCases, readFbaBySku, expirationDate } from '../../lib/amazon-inbound-split.js';
 
@@ -71,4 +72,16 @@ test('no line is ever split between FBA and AWD', () => {
 test('expirationDate adds whole years in Amazon YYYY-MM-DD form; Feb 29 falls back to Feb 28', () => {
   assert.equal(expirationDate('2026-11-12', 3), '2029-11-12');
   assert.equal(expirationDate('2028-02-29', 3), '2031-02-28');
+});
+
+test('fbaOnly sends a well-covered pack to FBA too (Sean, 2026-12-22)', () => {
+  const [r] = splitCases({ ...base, lines: [line()], fbaBySku: { S1: { fulfillable: 1000, inbound: 0 } }, paceBySku: { S1: 4 }, fbaOnly: true });
+  assert.equal(r.fbaCases, r.fbaCases + r.awdCases);
+  assert.equal(r.awdCases, 0);
+  assert.match(r.reason, /everything goes to FBA/);
+});
+
+test('config routes everything to FBA', () => {
+  const cfg = JSON.parse(readFileSync(new URL('../../config/amazon-inbound.json', import.meta.url), 'utf8'));
+  assert.equal(cfg.all_to_fba, true);
 });
