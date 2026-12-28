@@ -1,6 +1,6 @@
 # SEO Claude Team
 
-A fleet of AI agents that grow **Shopify revenue** for **Real Skin Care** (natural deodorants, body care, oral care, lip balm) on `realskincare.com`, using SEO as the means. RSC also sells on Amazon, sharing a seller account with a sister brand, **Culina** (cast iron / griddle care). This codebase's Shopify, content and SEO pipelines are RSC-only. The standing Culina exceptions are Amazon PPC auditing, the monthly report and stock alerts, and inbound shipments.
+A fleet of AI agents that grow **Shopify revenue** for **Real Skin Care** (natural deodorants, body care, oral care, lip balm) on `realskincare.com`, using SEO as the means. RSC also sells on Amazon, sharing a seller account with a sister brand, **Culina** (cast iron / griddle care). This codebase's Shopify, content and SEO pipelines are RSC-only. The standing Culina exceptions are Amazon PPC auditing, the monthly report and stock alerts, inbound shipments, and the weekly Brand Analytics split (this server downloads the shared-account report once and writes a Culina file that the Culina fleet fetches).
 
 **This file holds the rules most tasks need. The history, measurements and per-agent detail live in `docs/claude/` (index at the bottom). Before changing an area, read its file.**
 

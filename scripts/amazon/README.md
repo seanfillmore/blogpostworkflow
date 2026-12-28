@@ -33,6 +33,7 @@ Sandbox (mock data):
 | `explore-listings.mjs` | Your catalog listings (ASINs, status, prices). |
 | `explore-finance.mjs` | Financial events (shipments, refunds, fees) last 30 days. |
 | `explore-brand-analytics.mjs` | Brand Analytics search terms report (last complete week). |
+| `extract-brand-analytics.mjs` | Splits the newest Brand Analytics dump into `data/amazon-explore/ba-extract/rsc-latest.json` and `culina-latest.json` (one pass, ~15 min). |
 | `explore-sales-traffic.mjs` | Sales & Traffic by ASIN (last 30 days). |
 | `explore-search-query-performance-rsc.mjs` | Search Query Performance for RSC + sub-brand ASINs (per-ASIN impressions / clicks / cart adds / purchases by query). |
 | `explore-search-query-performance-culina.mjs` | Same, scoped to Culina ASINs. Returns 0 rows until Brand Registry is approved for Culina. |

@@ -22,8 +22,8 @@ test('keyword-index-builder agent exists', () => {
 test('agent imports the expected lib modules', () => {
   const src = readFileSync('agents/keyword-index-builder/index.js', 'utf8');
   assert.ok(src.includes("lib/keyword-index/dump-readers"), 'imports dump-readers (Stage 1 source)');
-  assert.ok(src.includes("lib/keyword-index/amazon-ba"), 'imports BA module (parseBaReportStream)');
-  assert.ok(src.includes("lib/keyword-index/rsc-asins"), 'imports RSC ASIN extractor');
+  assert.ok(src.includes('readBaExtract'), 'reads the weekly RSC Brand Analytics split');
+  assert.ok(!src.includes('parseBaReportStream') && !src.includes('findLatestBaDump'), 'never parses the multi-GB dump during a build');
   assert.ok(src.includes("lib/keyword-index/gsc-aggregator"), 'imports GSC aggregator');
   assert.ok(src.includes("lib/keyword-index/ga4-aggregator"), 'imports GA4 aggregator');
   assert.ok(src.includes("lib/keyword-index/merge"), 'imports merger');

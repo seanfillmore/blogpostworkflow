@@ -19,9 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { aggregateGscWindow } from '../../lib/keyword-index/gsc-aggregator.js';
 import { aggregateGa4Window } from '../../lib/keyword-index/ga4-aggregator.js';
-import { parseBaReportStream } from '../../lib/keyword-index/amazon-ba.js';
-import { findLatestListingsDump, listRscAsinsFromDump } from '../../lib/keyword-index/rsc-asins.js';
-import { findLatestSqpDump, findLatestBaDump, parseSqpDump, readUntappedCandidates, buildUntappedMap } from '../../lib/keyword-index/dump-readers.js';
+import { findLatestSqpDump, readBaExtract, parseSqpDump, readUntappedCandidates, buildUntappedMap } from '../../lib/keyword-index/dump-readers.js';
 import { mergeSources, loadClustersFromPriorIndex } from '../../lib/keyword-index/merge.js';
 import { rollUpCompetitorsByCluster } from '../../lib/keyword-index/competitors.js';
 import { enrichWithMarketData } from '../../lib/keyword-index/dataforseo-enricher.js';
@@ -68,19 +66,6 @@ function atomicWriteJson(path, data) {
   renameSync(tmp, path);
 }
 
-function listRscAsins() {
-  // Read the latest dump from `scripts/amazon/explore-listings.mjs`
-  // (writes data/amazon-explore/<date>-listings-<env>.json) and return
-  // the RSC-classified ASINs only. Culina is filtered out at this layer
-  // so subsequent SQP/BA stages never see it.
-  const dumpPath = findLatestListingsDump(ROOT);
-  if (!dumpPath) {
-    console.warn('  No listings dump under data/amazon-explore/. Run `node scripts/amazon/explore-listings.mjs` to seed it.');
-    return [];
-  }
-  return listRscAsinsFromDump(dumpPath);
-}
-
 async function runStage(name, fn, stageReport) {
   const start = Date.now();
   try {
@@ -116,7 +101,7 @@ async function main() {
   // Stage 1: Amazon ingest from explore-script dumps.
   // The orchestrator does NOT call SP-API live — that's the explore scripts'
   // job (scripts/amazon/explore-search-query-performance-rsc.mjs and
-  // explore-brand-analytics.mjs run on weekly cron). Reading dumps avoids
+  // explore-brand-analytics.mjs + extract-brand-analytics.mjs run on weekly cron). Reading dumps avoids
   // the per-ASIN rate-limit problem entirely.
   let amazonMap = {};
   let baCompetitors = {};
@@ -129,17 +114,15 @@ async function main() {
     amazonMap = parseSqpDump(sqpDump);
     console.log(`    SQP dump: ${sqpDumpPath} → ${Object.keys(amazonMap).length} queries`);
 
-    const baDumpPath = findLatestBaDump(ROOT);
-    if (baDumpPath) {
-      const rscAsins = new Set(listRscAsins());
-      try {
-        baCompetitors = await parseBaReportStream({ filePath: baDumpPath, rscAsins });
-        console.log(`    BA dump: ${baDumpPath} → ${Object.keys(baCompetitors).length} queries with competitor data`);
-      } catch (err) {
-        console.warn(`    BA parse failed: ${err.message}`);
-      }
+    // Brand Analytics: read the small weekly RSC split, never the multi-GB dump
+    // (scripts/amazon/extract-brand-analytics.mjs). It holds every term RSC tracks,
+    // with the products that win it, whether or not one of ours is among them.
+    const ba = readBaExtract(ROOT, 'rsc');
+    if (ba.status === 'ok') {
+      baCompetitors = ba.byTerm;
+      console.log(`    BA split: ${ba.source} (week ${ba.week?.start}..${ba.week?.end}) → ${Object.keys(baCompetitors).length} tracked terms with their top-clicked products`);
     } else {
-      console.warn('    No BA dump under data/amazon-explore/. Competitor data unavailable. Run explore-brand-analytics.mjs to seed.');
+      console.warn(`    BA split ${ba.status} at ${ba.path}. Competitor data unavailable this build. Run scripts/amazon/extract-brand-analytics.mjs to seed.`);
     }
 
     // Merge BA's competitor list into amazonMap entries by query
