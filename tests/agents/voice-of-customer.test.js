@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   EXTERNAL_QUERIES,
   REDDIT_DOMAINS,
+  redditSerpQuery,
   emptyCorpusFailure,
   buildAnalysisPrompt,
   collectCorpus,
@@ -15,15 +16,19 @@ import {
 
 // Stubs mirror the REAL return shapes of the libs collectCorpus depends on:
 //   fetchAllReviews -> array of { id, product_handle, rating, body, created_at }
-//   searchWeb       -> array of { url, title, content }
 //   getSerpResults  -> { organic: [{ position, url, title, description }], serpFeatures }
 function stubReviews(handle = 'coconut-lotion') {
   return [{ id: 1, product_handle: handle, rating: 5, body: 'Great lotion.', created_at: '2026-01-01' }];
 }
 
-function stubTavilyResults() {
-  return [{ url: 'https://reddit.com/x', title: 'Broke me out', content: 'my skin broke out' }];
+function stubRedditSerpResult() {
+  return {
+    organic: [{ position: 1, url: 'https://www.reddit.com/r/x/comments/1/broke_me_out/', title: 'Broke me out', description: 'my skin broke out' }],
+    serpFeatures: [],
+  };
 }
+
+const isRedditSearch = (keyword) => keyword.startsWith('site:reddit.com ');
 
 function stubSerpResult() {
   return {
@@ -52,14 +57,13 @@ function stubZigpollResponses() {
 // Every collectCorpus test supplies all four sources, so each one isolates the
 // single variable it is about. Zigpoll also falls back to
 // process.env.ZIGPOLL_API_KEY, so a test must own that variable rather than
-// assume the developer has not exported it — same reason as TAVILY_API_KEY.
-const FULL_ENV = { JUDGEME_API_TOKEN: 'x', TAVILY_API_KEY: 'tvly-test', ZIGPOLL_API_KEY: 'zp-test' };
+// assume the developer has not exported it.
+const FULL_ENV = { JUDGEME_API_TOKEN: 'x', ZIGPOLL_API_KEY: 'zp-test' };
 
 function fullDeps(overrides = {}) {
   return {
     fetchReviews: async () => stubReviews(),
-    searchTavily: async () => stubTavilyResults(),
-    fetchSerp: async () => stubSerpResult(),
+    fetchSerp: async (keyword) => (isRedditSearch(keyword) ? stubRedditSerpResult() : stubSerpResult()),
     fetchZigpoll: async () => stubZigpollResponses(),
     ...overrides,
   };
@@ -126,20 +130,33 @@ test('EXTERNAL_QUERIES covers the skin cluster and is scoped by domain, not by t
   assert.deepEqual(REDDIT_DOMAINS, ['reddit.com']);
 });
 
-test('collectCorpus scopes the Tavily queries to reddit.com', async () => {
+test('collectCorpus runs every external query as a site:reddit.com search', async () => {
   const seen = [];
-  await collectCorpus({
-    env: { JUDGEME_API_TOKEN: 'x', TAVILY_API_KEY: 'tvly-test' },
-    deps: {
-      fetchReviews: async () => stubReviews(),
-      searchTavily: async (_key, query, opts) => { seen.push({ query, opts }); return stubTavilyResults(); },
-      fetchSerp: async () => stubSerpResult(),
-    },
+  const corpus = await collectCorpus({
+    env: FULL_ENV,
+    deps: fullDeps({
+      fetchSerp: async (keyword) => { seen.push(keyword); return isRedditSearch(keyword) ? stubRedditSerpResult() : stubSerpResult(); },
+    }),
   });
-  assert.equal(seen.length, EXTERNAL_QUERIES.length);
-  for (const call of seen) {
-    assert.deepEqual(call.opts.includeDomains, ['reddit.com'], `unscoped query: ${call.query}`);
-  }
+  const scoped = seen.filter(isRedditSearch);
+  assert.deepEqual(scoped, EXTERNAL_QUERIES.map((q) => `site:reddit.com ${q}`));
+  assert.equal(redditSerpQuery('a b'), 'site:reddit.com a b');
+  assert.ok(corpus.records.some((r) => r.source === 'reddit' && /broke out/.test(r.text)));
+});
+
+// The site: operator is a request, not a guarantee. An off-domain result must not
+// be weighted as forum friction, which is the failure the "reddit " prefix caused.
+test('collectCorpus drops a non-reddit result from a site:reddit.com search', async () => {
+  const corpus = await collectCorpus({
+    env: FULL_ENV,
+    deps: fullDeps({
+      fetchSerp: async (keyword) => (isRedditSearch(keyword)
+        ? { organic: [{ url: 'https://en.wikipedia.org/wiki/Reddit', title: 'Reddit', description: 'Reddit is a site' }] }
+        : stubSerpResult()),
+    }),
+  });
+  assert.ok(!corpus.records.some((r) => /wikipedia/.test(r.url || '')));
+  assert.equal(corpus.partial, true, 'zero reddit records is partial');
 });
 
 test('buildAnalysisPrompt includes every corpus record and labels its source', () => {
@@ -263,56 +280,41 @@ test('collectCorpus reads the .organic array out of the real getSerpResults shap
   assert.equal(corpus.partial, false);
 });
 
-test('collectCorpus sets partial:true when a fetchSerp call throws, without aborting other sources', async () => {
+test('collectCorpus sets partial:true when every fetchSerp call throws, without aborting other sources', async () => {
   const corpus = await collectCorpus({
     env: FULL_ENV,
     deps: fullDeps({ fetchSerp: async () => { throw new Error('dataforseo down'); } }),
   });
   assert.equal(corpus.partial, true);
   assert.ok(corpus.records.some((r) => r.source === 'judgeme'), 'judge.me records should still be present');
-  assert.ok(corpus.records.some((r) => r.source === 'reddit'), 'tavily records should still be present');
   assert.ok(corpus.records.some((r) => r.source === 'zigpoll'), 'zigpoll records should still be present');
 });
 
-test('collectCorpus sets partial:true and still returns Judge.me records when TAVILY_API_KEY is missing', async () => {
-  // collectCorpus falls back to process.env.TAVILY_API_KEY, so the test has to
-  // own that variable rather than assume the developer has not exported it.
-  const saved = process.env.TAVILY_API_KEY;
-  delete process.env.TAVILY_API_KEY;
-  try {
-    const corpus = await collectCorpus({
-      env: { JUDGEME_API_TOKEN: 'x', ZIGPOLL_API_KEY: 'zp-test' }, // no TAVILY_API_KEY
-      deps: fullDeps(),
-    });
-    assert.equal(corpus.partial, true);
-    assert.ok(corpus.records.some((r) => r.source === 'judgeme'), 'judge.me records should still be present');
-  } finally {
-    if (saved === undefined) delete process.env.TAVILY_API_KEY;
-    else process.env.TAVILY_API_KEY = saved;
-  }
-});
-
-// Regression: lib/tavily.js catches every failure internally and returns [] —
-// a dead key, a 401 and a network outage all look identical to "no results".
-// Without counting records the corpus claimed to be complete while holding zero
-// external friction, which is the one thing the spec says must never happen.
-test('collectCorpus sets partial:true when Tavily silently returns [] for every query', async () => {
-  const corpus = await collectCorpus({
-    env: { ...FULL_ENV, TAVILY_API_KEY: 'tvly-expired' },
-    // exactly what lib/tavily.js does on failure
-    deps: fullDeps({ searchTavily: async () => [] }),
-  });
-  assert.equal(corpus.partial, true);
-  assert.ok(!corpus.records.some((r) => r.source === 'reddit' || r.source === 'web'));
-  assert.ok(corpus.records.some((r) => r.source === 'judgeme'));
-});
-
-test('collectCorpus still sets partial:true when Tavily throws for every query', async () => {
+test('collectCorpus keeps the reddit records when only the plain SERP pass throws', async () => {
   const corpus = await collectCorpus({
     env: FULL_ENV,
-    deps: fullDeps({ searchTavily: async () => { throw new Error('tavily down'); } }),
+    deps: fullDeps({
+      fetchSerp: async (keyword) => { if (!isRedditSearch(keyword)) throw new Error('dataforseo down'); return stubRedditSerpResult(); },
+    }),
   });
   assert.equal(corpus.partial, true);
+  assert.ok(corpus.records.some((r) => r.source === 'reddit'), 'reddit records should still be present');
+});
+
+// Regression: the Tavily route returned an empty list for every reddit.com-scoped
+// search with no error (2026-12-28). Without counting records the corpus claimed to
+// be complete while holding zero forum friction.
+test('collectCorpus sets partial:true when every reddit search returns no results', async () => {
+  const corpus = await collectCorpus({
+    env: FULL_ENV,
+    deps: fullDeps({
+      fetchSerp: async (keyword) => (isRedditSearch(keyword) ? { organic: [] } : stubSerpResult()),
+    }),
+  });
+  assert.equal(corpus.partial, true);
+  assert.ok(!corpus.records.some((r) => r.source === 'reddit'));
+  assert.ok(corpus.records.some((r) => r.source === 'judgeme'));
+  assert.ok(corpus.records.some((r) => r.source === 'serp'));
 });
 
 test('collectCorpus yields partial:false when all four sources succeed', async () => {
@@ -398,7 +400,7 @@ test('collectCorpus sets partial:true when ZIGPOLL_API_KEY is missing', async ()
   delete process.env.ZIGPOLL_API_KEY;
   try {
     const corpus = await collectCorpus({
-      env: { JUDGEME_API_TOKEN: 'x', TAVILY_API_KEY: 'tvly-test' }, // no ZIGPOLL_API_KEY
+      env: { JUDGEME_API_TOKEN: 'x' }, // no ZIGPOLL_API_KEY
       deps: fullDeps({ fetchZigpoll: async () => { throw new Error('must not be called'); } }),
     });
     assert.equal(corpus.partial, true);
