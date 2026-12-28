@@ -361,25 +361,25 @@ test('\\r\\n is handled the same as \\n', () => {
 // Leaks are unfiltered site-wide GSC impression data. This artifact reports its
 // `clusters` array straight from SKIN_LEAK_CLUSTERS (agents/demand-miner/index.js), so
 // an oral-care or hair leak mined and folded in would both waste a paid seed on a
-// cluster this fleet has already decided not to mine (≈$0-revenue toothpaste, or a
-// product line that doesn't exist) and corrupt that self-reported scope. These pin
+// cluster this fleet has already decided not to mine (a product line that doesn't
+// exist; toothpaste was excluded too until 2026-12-27) and corrupt that self-reported scope. These pin
 // filterLeaksToSkinCluster's behavior against the concrete leaks named in the fix-wave
 // review, plus the later widening to include deodorant and lip balm.
 
-test('SKIN_LEAK_CLUSTERS covers every mineable RSC product cluster except toothpaste and hair', () => {
+test('SKIN_LEAK_CLUSTERS covers every RSC product cluster; only hair (no product) is left out', () => {
   assert.deepEqual(
     [...SKIN_LEAK_CLUSTERS].sort(),
-    ['coconut oil', 'deodorant', 'lip balm', 'lotion', 'soap'],
+    ['coconut oil', 'deodorant', 'lip balm', 'lotion', 'soap', 'toothpaste'],
   );
 });
 
-test('oral-care leaks that mention coconut oil are excluded, not misclassified as skin', () => {
+test('oral-care leaks survive since toothpaste was added to the mined set (2026-12-27)', () => {
   const leaks = [
     leak('cinnamon toothpaste', 500),
     leak('coconut oil as toothpaste', 495),
     leak('are coconut oil toothpastes safe for sensitive teeth?', 414),
   ];
-  assert.deepEqual(filterLeaksToSkinCluster(leaks), []);
+  assert.deepEqual(filterLeaksToSkinCluster(leaks).map((l) => l.query), leaks.map((l) => l.query));
 });
 
 test('genuine skin-cluster leaks survive, including generic coconut-oil-for-skin queries', () => {
@@ -421,15 +421,15 @@ test('lip balm leaks now survive — the owner widened the mined set to include 
   );
 });
 
-test('toothpaste leaks are still excluded — the Prime Directive names that cluster $0 revenue', () => {
+test('toothpaste leaks are mined — the $0 reading that excluded them went stale ($355.50 / 90d by 2026-12-25)', () => {
   const leaks = [
     leak('cinnamon toothpaste', 500),
     leak('coconut oil as toothpaste', 495),
   ];
-  assert.deepEqual(filterLeaksToSkinCluster(leaks), []);
+  assert.deepEqual(filterLeaksToSkinCluster(leaks).map((l) => l.query), leaks.map((l) => l.query));
 });
 
-test('a mixed feed spanning every RSC product line keeps deodorant, lip balm, lotion, soap and coconut oil, and drops toothpaste and hair', () => {
+test('a mixed feed spanning every RSC product line keeps every product line including toothpaste, and drops only hair', () => {
   const leaks = [
     leak('cinnamon toothpaste', 900),
     leak('coconut oil deodorant', 800),
@@ -440,7 +440,7 @@ test('a mixed feed spanning every RSC product line keeps deodorant, lip balm, lo
   ];
   assert.deepEqual(
     filterLeaksToSkinCluster(leaks).map((l) => l.query),
-    ['coconut oil deodorant', 'best natural lip balm for chapped lips', 'coconut oil acne', 'natural bar soap for men'],
+    ['cinnamon toothpaste', 'coconut oil deodorant', 'best natural lip balm for chapped lips', 'coconut oil acne', 'natural bar soap for men'],
   );
 });
 
@@ -453,7 +453,7 @@ test('a mixed feed keeps only the skin-cluster entries, order preserved', () => 
   ];
   assert.deepEqual(
     filterLeaksToSkinCluster(leaks).map((l) => l.query),
-    ['coconut oil acne', 'natural bar soap for men'],
+    ['cinnamon toothpaste', 'coconut oil acne', 'natural bar soap for men'],
   );
 });
 
@@ -465,7 +465,7 @@ test('null/undefined leaks pass through unchanged — missing-source degradation
 test('an all-off-cluster feed filters down to an empty array, not null', () => {
   // Distinguishing "no leak feed" (null) from "leak feed present, nothing survived
   // the filter" ([]) matters: deriveSeeds' partial detection depends on it.
-  const result = filterLeaksToSkinCluster([leak('cinnamon toothpaste', 500)]);
+  const result = filterLeaksToSkinCluster([leak('coconut oil for hair benefits', 500)]);
   assert.deepEqual(result, []);
   assert.notEqual(result, null);
 });
@@ -480,14 +480,14 @@ test('filterLeaksToSkinClusterDetailed reports dropped rows alongside survivors,
     leak('coconut oil acne', 900),          // survives: coconut oil
     leak('why is my skin so oily', 700),    // dropped: unclustered — on-topic top-of-funnel, no assignCluster rule fits
     leak('natural bar soap for men', 200),  // survives: soap
-    leak('cinnamon toothpaste', 150),       // dropped: toothpaste (excluded cluster)
+    leak('best coconut oil shampoo', 150),  // dropped: hair (excluded cluster)
   ];
   const result = filterLeaksToSkinClusterDetailed(leaks);
   // Mutation this catches: swapping which branch pushes to survivors vs dropped, or
   // returning the wrong `total` (leaks.length vs survivors.length), would flip these.
   assert.equal(result.total, 4);
   assert.deepEqual(result.survivors.map((l) => l.query), ['coconut oil acne', 'natural bar soap for men']);
-  assert.deepEqual(result.dropped.map((l) => l.query), ['why is my skin so oily', 'cinnamon toothpaste']);
+  assert.deepEqual(result.dropped.map((l) => l.query), ['why is my skin so oily', 'best coconut oil shampoo']);
   // filterLeaksToSkinCluster must still agree — it's a thin wrapper over this.
   assert.deepEqual(filterLeaksToSkinCluster(leaks).map((l) => l.query), result.survivors.map((l) => l.query));
 });

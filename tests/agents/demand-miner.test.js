@@ -59,7 +59,7 @@ test('a full run writes both artifacts', async () => {
   assert.ok(written.json, 'demand-questions.json rendered');
   assert.ok(written.md, 'demand-questions.md rendered');
   const parsed = JSON.parse(written.json);
-  assert.deepEqual([...parsed.clusters].sort(), ['coconut oil', 'deodorant', 'lip balm', 'lotion', 'soap']);
+  assert.deepEqual([...parsed.clusters].sort(), ['coconut oil', 'deodorant', 'lip balm', 'lotion', 'soap', 'toothpaste']);
   assert.equal(parsed.questions[0].stage, 'problem-aware');
   assert.equal(parsed.questions[0].seed_origin, 'gsc_leak');
 });
