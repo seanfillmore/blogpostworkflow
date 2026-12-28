@@ -8,9 +8,12 @@
  *   data/context/personas.md            human-readable persona deck
  *   data/context/personas.json          machine-readable, rank-ordered
  *
- * Scope: the skin cluster only (see SKIN_CLUSTER_HANDLES in lib/voice-of-customer.js).
+ * Scope: one persona set per product group in VOC_CLUSTERS (lib/voice-of-customer.js):
+ * skin, deodorant, toothpaste, lip-balm. Skin writes the three files above, which
+ * five agents read. The others write the same three with the cluster key as a
+ * suffix (personas-deodorant.json ...), which no agent reads yet.
  * Zigpoll records carry a product TITLE and no handle, so they are scoped by
- * their order through ZIGPOLL_CLUSTERS instead — see lib/zigpoll.js.
+ * their order through each cluster's zigpollClusters instead — see lib/zigpoll.js.
  *
  * All four sources are best-effort: any one of them failing sets partial=true
  * on the corpus rather than failing the run.
@@ -19,6 +22,9 @@
  *   node agents/voice-of-customer/index.js              # collect + analyze
  *   node agents/voice-of-customer/index.js --collect    # refresh the corpus only
  *   node agents/voice-of-customer/index.js --analyze    # re-synthesize from cache
+ *   node agents/voice-of-customer/index.js --cluster deodorant   # one group only
+ * Without --cluster every group runs, skin first. One group failing does not stop
+ * the next; the run exits 1 if any failed.
  *
  * Spec: docs/superpowers/specs/2026-07-26-voice-of-customer-agent-design.md
  */
@@ -44,7 +50,11 @@ import {
   normalizeZigpollResponse,
   zigpollOrderInScope,
   dedupeRecords,
-  filterSkinCluster,
+  filterCluster,
+  countSources,
+  vocCluster,
+  vocContextFiles,
+  VOC_CLUSTERS,
   validateAnalysis,
   findUnsourcedQuotes,
   rankPersonas,
@@ -85,20 +95,13 @@ export function redditSerpQuery(query) {
   return `${REDDIT_DOMAINS.map((d) => `site:${d}`).join(' OR ')} ${query}`;
 }
 
-export const EXTERNAL_QUERIES = [
-  'natural deodorant coconut oil lotion does it actually work',
-  'coconut oil lotion clogged pores breakout',
-  'sensitive skin natural lotion eczema what worked',
-  'natural bar soap dry skin stripping',
-  'is coconut oil lotion worth it review complaints',
-  'natural body lotion greasy absorbs slowly problem',
-];
+/** The skin cluster's Reddit queries. Every cluster's list lives in VOC_CLUSTERS. */
+export const EXTERNAL_QUERIES = vocCluster('skin').externalQueries;
 
-const SERP_KEYWORDS = [
-  'coconut oil lotion',
-  'natural body lotion sensitive skin',
-  'natural bar soap dry skin',
-];
+/** Per-cluster report folder. Skin keeps the original one so its cached corpora stay readable. */
+function reportDir(clusterKey = 'skin') {
+  return clusterKey === 'skin' ? REPORT_DIR : join(REPORT_DIR, clusterKey);
+}
 
 // ── .env loader (same pattern as the other agents) ───────────────────────────
 
@@ -124,7 +127,9 @@ function loadEnv(root = ROOT) {
  * fail we degrade to Judge.me-only and set partial=true rather than silently
  * shipping a thin corpus as a full one.
  */
-export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
+export async function collectCorpus({ env, root = ROOT, deps = {}, cluster = 'skin' } = {}) {
+  const scope = vocCluster(cluster);
+  const { externalQueries, serpKeywords } = scope;
   const {
     fetchReviews = fetchAllReviews,
     // One retry on a DataForSEO-side fault: a skipped search stays missing for a month.
@@ -174,7 +179,7 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
         // limitation of scoping by order (see zigpollOrderInScope). Collapsing
         // them into one number would hide the exit-intent corpus growing.
         if (titles.length === 0) { unscoped++; continue; }
-        if (!zigpollOrderInScope(titles)) { outOfScope++; continue; }
+        if (!zigpollOrderInScope(titles, scope.zigpollClusters)) { outOfScope++; continue; }
         records.push(normalizeZigpollResponse(r, text));
         kept++;
       }
@@ -192,7 +197,7 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   // is reported as partial: an empty source is never a clean one, and that is
   // exactly how the Tavily route failed without an error.
   let redditRecords = 0;
-  for (const query of EXTERNAL_QUERIES) {
+  for (const query of externalQueries) {
     try {
       const result = await fetchSerp(redditSerpQuery(query), 10);
       const mapped = ((result && result.organic) || [])
@@ -207,15 +212,15 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
       failed.reddit++;
     }
   }
-  console.log(`  reddit: ${redditRecords} threads from ${EXTERNAL_QUERIES.length} site-scoped searches`);
+  console.log(`  reddit: ${redditRecords} threads from ${externalQueries.length} site-scoped searches`);
   if (redditRecords === 0) {
     console.warn('  reddit returned 0 records across all queries — treating the corpus as partial');
-    gaps.push(`Reddit: no threads from any of the ${EXTERNAL_QUERIES.length} searches`);
+    gaps.push(`Reddit: no threads from any of the ${externalQueries.length} searches`);
   } else if (failed.reddit) {
-    gaps.push(`Reddit: ${failed.reddit} of ${EXTERNAL_QUERIES.length} searches failed`);
+    gaps.push(`Reddit: ${failed.reddit} of ${externalQueries.length} searches failed`);
   }
 
-  for (const keyword of SERP_KEYWORDS) {
+  for (const keyword of serpKeywords) {
     try {
       const result = await fetchSerp(keyword, 10);
       records.push(...((result && result.organic) || []).map(normalizeSerpItem));
@@ -224,15 +229,15 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
       failed.serp++;
     }
   }
-  if (failed.serp) gaps.push(`Google page 1: ${failed.serp} of ${SERP_KEYWORDS.length} searches failed`);
+  if (failed.serp) gaps.push(`Google page 1: ${failed.serp} of ${serpKeywords.length} searches failed`);
   const partial = gaps.length > 0;
 
-  const clean = filterSkinCluster(dedupeRecords(records)).filter((r) => r.text);
+  const clean = filterCluster(dedupeRecords(records), scope.handles).filter((r) => r.text);
   console.log(`  corpus: ${clean.length} records (partial=${partial}${partial ? `: ${gaps.join('; ')}` : ''})`);
 
   return {
     generated_at: new Date().toISOString(),
-    cluster: 'skin',
+    cluster: scope.key,
     partial,
     partial_reasons: gaps,
     records: clean,
@@ -246,7 +251,7 @@ export function partialSummary(corpus) {
 }
 
 export function writeCorpus(corpus, { root = ROOT } = {}) {
-  const dir = join(root, REPORT_DIR);
+  const dir = join(root, reportDir(corpus.cluster));
   mkdirSync(dir, { recursive: true });
   const day = corpus.generated_at.slice(0, 10);
   const path = join(dir, `corpus-${day}.json`);
@@ -254,11 +259,11 @@ export function writeCorpus(corpus, { root = ROOT } = {}) {
   return path;
 }
 
-export function readLatestCorpus({ root = ROOT } = {}) {
-  const dir = join(root, REPORT_DIR);
-  if (!existsSync(dir)) throw new Error(`No corpus cached in ${REPORT_DIR} — run with --collect first.`);
+export function readLatestCorpus({ root = ROOT, cluster = 'skin' } = {}) {
+  const dir = join(root, reportDir(cluster));
+  if (!existsSync(dir)) throw new Error(`No corpus cached in ${reportDir(cluster)} — run with --collect first.`);
   const files = readdirSync(dir).filter((f) => f.startsWith('corpus-') && f.endsWith('.json')).sort();
-  if (files.length === 0) throw new Error(`No corpus cached in ${REPORT_DIR} — run with --collect first.`);
+  if (files.length === 0) throw new Error(`No corpus cached in ${reportDir(cluster)} — run with --collect first.`);
   return JSON.parse(readFileSync(join(dir, files[files.length - 1]), 'utf8'));
 }
 
@@ -323,11 +328,14 @@ export const ANALYSIS_SCHEMA = {
 };
 
 export function buildAnalysisPrompt(corpus) {
+  // A corpus cached before 2026-12-28 always says 'skin'; an unknown key throws.
+  const scope = vocCluster(corpus.cluster || 'skin');
+  const counts = countSources(corpus.records);
+  const own = (counts.judgeme || 0) + (counts.zigpoll || 0);
   const lines = [
     'You are a creative strategist doing voice-of-customer research for Real Skin Care,',
     'a natural body-care brand (realskincare.com). Below is the complete research corpus',
-    'for the skin cluster: coconut lotion, body lotion, coconut moisturizer, coconut bar',
-    'soap, and organic foaming hand soap.',
+    `for the ${scope.label}: ${scope.products}.`,
     '',
     'Each record is labelled with its source:',
     '  judgeme — one of our own verified customer reviews (survivor-biased, 4.68 avg)',
@@ -374,6 +382,18 @@ export function buildAnalysisPrompt(corpus) {
     '  not copy, so quote the reviewer exactly there and never launder a quote to survive',
     '  this rule.',
     '',
+    ...(scope.copyRules.length
+      ? ['  BRAND RULES for this product, binding on every copy-facing field named above:',
+        ...scope.copyRules.map((r) => `  - ${r}`), '']
+      : []),
+    // Outside skin our own reviews are few. Say so, so evidence_count is honest and a
+    // persona is not presented as "our customer" on the strength of Reddit alone.
+    ...(own < corpus.records.length - own
+      ? [`  THIN FIRST-PARTY EVIDENCE: only ${own} of these ${corpus.records.length} records are our own customers.`,
+        '  Build personas from the outside records where they are the evidence, keep each',
+        '  evidence_count to the records that truly support it, and produce FEWER personas',
+        '  (2 is acceptable) before stretching thin evidence across more.', '']
+      : []),
     `CORPUS (${corpus.records.length} records${corpus.partial ? `, PARTIAL — ${partialSummary(corpus)}` : ''}):`,
     '',
   ];
@@ -484,6 +504,8 @@ export function writeArtifacts({ analysis, corpus, root = ROOT }) {
     corpus_ref: `corpus-${day}.json`,
     cluster: corpus.cluster,
     partial: corpus.partial,
+    // How much of this is our own customers; see sourceMixNote. Additive key.
+    source_counts: countSources(corpus.records),
     // Recorded in the artifact, not only in the log: a month from now the only evidence
     // that an angle existed and was removed is this file. Additive key — every consumer
     // reads `.personas` and `.cluster` and ignores the rest.
@@ -491,28 +513,34 @@ export function writeArtifacts({ analysis, corpus, root = ROOT }) {
     personas: rankPersonas(safePersonas),
   };
 
-  const personasJsonPath = join(contextDir, 'personas.json');
-  const personasMdPath = join(contextDir, 'personas.md');
-  const vocMdPath = join(contextDir, 'voice-of-customer.md');
+  const scope = vocCluster(corpus.cluster || 'skin');
+  const files = vocContextFiles(scope.key);
+  const sourceCounts = countSources(corpus.records);
+  const personasJsonPath = join(contextDir, files.personasJson);
+  const personasMdPath = join(contextDir, files.personasMd);
+  const vocMdPath = join(contextDir, files.vocMd);
 
   // Render everything before writing anything. A throw inside the second
   // renderer used to leave personas.json fresh and the two markdown files from
   // last month — three artifacts that are supposed to agree, silently skewed.
   const personasJsonBody = JSON.stringify(personasJson, null, 2);
-  const personasMdBody = renderPersonasMarkdown(safeAnalysis);
+  const personasMdBody = renderPersonasMarkdown(safeAnalysis, { label: scope.label, sourceCounts });
   const vocMdBody = renderVoiceOfCustomerMarkdown(safeAnalysis, {
     partial: corpus.partial,
     partialReasons: corpus.partial_reasons || [],
+    label: scope.label,
+    sourceCounts,
   });
 
   writeFileSync(personasJsonPath, personasJsonBody, 'utf8');
   writeFileSync(personasMdPath, personasMdBody, 'utf8');
   writeFileSync(vocMdPath, vocMdBody, 'utf8');
 
-  const reportDir = join(root, REPORT_DIR);
-  mkdirSync(reportDir, { recursive: true });
-  writeFileSync(join(reportDir, 'latest.json'), JSON.stringify({
+  const outDir = join(root, reportDir(scope.key));
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, 'latest.json'), JSON.stringify({
     generated_at: corpus.generated_at,
+    cluster: scope.key,
     partial: corpus.partial,
     record_count: corpus.records.length,
     persona_count: personasJson.personas.length,
@@ -553,33 +581,46 @@ export function emptyCorpusFailure(corpus) {
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
-async function main() {
-  const args = process.argv.slice(2);
-  const collectOnly = args.includes('--collect');
-  const analyzeOnly = args.includes('--analyze');
+/** Run a promise-returning fetch once and hand every later caller the same result. */
+function once(fn) {
+  let pending = null;
+  return (...args) => (pending ??= fn(...args));
+}
 
+/**
+ * One cluster, end to end. Returns true when it finished (including a
+ * collect-only run), false when it reported a failure.
+ */
+async function runCluster(scope, { collectOnly, analyzeOnly, deps }) {
+  const tag = `Voice-of-customer (${scope.label})`;
   try {
     let corpus;
     if (analyzeOnly) {
-      corpus = readLatestCorpus();
+      corpus = readLatestCorpus({ cluster: scope.key });
       console.log(`  reusing cached corpus from ${corpus.generated_at}`);
     } else {
-      console.log('voice-of-customer: collecting…');
-      corpus = await collectCorpus();
+      console.log(`voice-of-customer [${scope.key}]: collecting…`);
+      corpus = await collectCorpus({ cluster: scope.key, deps });
       console.log(`  corpus written to ${writeCorpus(corpus)}`);
     }
 
-    if (collectOnly) return;
+    if (collectOnly) return true;
 
     const emptyFailure = emptyCorpusFailure(corpus);
     if (emptyFailure) {
       console.error(`  ${emptyFailure.body}`);
-      await notify({ ...emptyFailure, status: 'error', category: 'voice-of-customer', immediate: true });
-      process.exitCode = 1;
-      return;
+      const subject = `${emptyFailure.subject} [${scope.label}]`;
+      await notify({
+        ...emptyFailure,
+        subject,
+        status: 'error',
+        category: 'voice-of-customer',
+        immediate: true,
+      });
+      return false;
     }
 
-    console.log('voice-of-customer: analyzing…');
+    console.log(`voice-of-customer [${scope.key}]: analyzing…`);
     const { analysis } = await runAnalysis({ corpus });
     const paths = writeArtifacts({ analysis, corpus });
     console.log(`  wrote ${paths.personasJsonPath}`);
@@ -587,7 +628,7 @@ async function main() {
     console.log(`  wrote ${paths.vocMdPath}`);
 
     await notify({
-      subject: `Voice-of-customer refreshed — ${paths.personaCount} personas`,
+      subject: `${tag} refreshed — ${paths.personaCount} personas`,
       body: `Corpus: ${corpus.records.length} records${corpus.partial ? ` (PARTIAL — ${partialSummary(corpus)})` : ''}.\n`
           + `Personas: ${paths.personaCount} written of ${analysis.personas.length} produced. `
           + `Objections: ${(analysis.objections || []).length}.\n`
@@ -598,20 +639,45 @@ async function main() {
               + `drug, or claim to treat/heal/cure/prevent, so these were deleted before writing:\n`
               + `${formatPersonaDrops(paths.drops)}\n\n`
             : '')
-          + `Review data/context/personas.md, then git diff data/context/ to see what changed.`,
+          + `Review ${paths.personasMdPath}, then git diff data/context/ to see what changed.`,
       status: 'success',
       category: 'voice-of-customer',
     });
+    return true;
   } catch (err) {
-    console.error(`voice-of-customer failed: ${err.message}`);
+    console.error(`voice-of-customer [${scope.key}] failed: ${err.message}`);
     await notify({
-      subject: 'Voice-of-customer FAILED',
+      subject: `${tag} FAILED`,
       body: err.stack || err.message,
       status: 'error',
       category: 'voice-of-customer',
       immediate: true,
     });
+    return false;
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const collectOnly = args.includes('--collect');
+  const analyzeOnly = args.includes('--analyze');
+  const at = args.indexOf('--cluster');
+
+  let scopes;
+  try {
+    scopes = at === -1 ? VOC_CLUSTERS : [vocCluster(args[at + 1])];
+  } catch (err) {
+    console.error(err.message);
     process.exitCode = 1;
+    return;
+  }
+
+  // Reviews and survey answers are the same list for every cluster; fetch each once.
+  const deps = { fetchReviews: once(fetchAllReviews), fetchZigpoll: once(fetchZigpollResponses) };
+
+  for (const scope of scopes) {
+    const ok = await runCluster(scope, { collectOnly, analyzeOnly, deps });
+    if (!ok) process.exitCode = 1;
   }
 }
 

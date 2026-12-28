@@ -566,3 +566,77 @@ test('the analysis prompt tells the model the rule before it costs a call to enf
   assert.match(prompt, /steroids/, 'and the drug words');
   assert.match(prompt, /source_quotes` is the ONE exception/, 'without this it would launder quotes to comply');
 });
+
+// ── every product group, not only skin (2026-12-28) ─────────────────────────
+
+test('collectCorpus scopes reviews, survey answers and searches to the cluster asked for', async () => {
+  const seen = [];
+  const corpus = await collectCorpus({
+    env: FULL_ENV,
+    cluster: 'toothpaste',
+    deps: fullDeps({
+      fetchReviews: async () => [
+        { id: 1, product_handle: 'coconut-lotion', rating: 5, body: 'Great lotion.' },
+        { id: 2, product_handle: 'coconut-oil-toothpaste', rating: 4, body: 'Tastes clean.' },
+      ],
+      fetchZigpoll: async () => [
+        ...stubZigpollResponses(),
+        { _id: 'zp2', response: 'My dentist mentioned it', valueType: 'dynamic-response', metadata: { shopify_line_items: 'Coconut Oil Toothpaste' } },
+      ],
+      fetchSerp: async (keyword) => { seen.push(keyword); return isRedditSearch(keyword) ? stubRedditSerpResult() : stubSerpResult(); },
+    }),
+  });
+  assert.equal(corpus.cluster, 'toothpaste');
+  const texts = corpus.records.map((r) => r.text);
+  assert.ok(texts.includes('Tastes clean.'));
+  assert.ok(!texts.includes('Great lotion.'), 'a lotion review is not toothpaste evidence');
+  assert.ok(texts.includes('My dentist mentioned it'));
+  assert.ok(!texts.includes('Originally found on Amazon'), 'a lotion order is not toothpaste evidence');
+  assert.ok(seen.every((k) => !EXTERNAL_QUERIES.includes(k.replace('site:reddit.com ', ''))), 'no skin query runs');
+  assert.ok(seen.some((k) => /toothpaste/.test(k)));
+});
+
+test('collectCorpus refuses an unknown cluster instead of running skin', async () => {
+  await assert.rejects(() => collectCorpus({ env: FULL_ENV, cluster: 'hair', deps: fullDeps() }), /unknown cluster "hair"/);
+});
+
+test('writeArtifacts gives a non-skin cluster its own files and leaves the skin files alone', () => {
+  const root = mkdtempSync(join(tmpdir(), 'voc-'));
+  const ctx = join(root, 'data', 'context');
+  mkdirSync(ctx, { recursive: true });
+  writeFileSync(join(ctx, 'personas.json'), '{"cluster":"skin"}');
+
+  const paths = writeArtifacts({ analysis: fixtureAnalysis(), corpus: { ...CORPUS, cluster: 'deodorant' }, root });
+
+  assert.match(paths.personasJsonPath, /personas-deodorant\.json$/);
+  assert.match(paths.personasMdPath, /personas-deodorant\.md$/);
+  assert.match(paths.vocMdPath, /voice-of-customer-deodorant\.md$/);
+  assert.equal(readFileSync(join(ctx, 'personas.json'), 'utf8'), '{"cluster":"skin"}', 'the skin file five agents read is untouched');
+  const json = JSON.parse(readFileSync(paths.personasJsonPath, 'utf8'));
+  assert.equal(json.cluster, 'deodorant');
+  assert.deepEqual(json.source_counts, { judgeme: 1, reddit: 1 });
+  assert.match(readFileSync(paths.personasMdPath, 'utf8'), /^# Personas — deodorant/);
+  assert.ok(existsSync(join(root, 'data', 'reports', 'voice-of-customer', 'deodorant', 'latest.json')));
+  assert.ok(!existsSync(join(root, 'data', 'reports', 'voice-of-customer', 'latest.json')), 'the skin summary is not overwritten');
+});
+
+test('buildAnalysisPrompt names the cluster, carries its brand rule and flags thin first-party evidence', () => {
+  const thin = {
+    ...CORPUS,
+    cluster: 'deodorant',
+    records: [
+      CORPUS.records[0],
+      CORPUS.records[1],
+      { source: 'reddit', id: 'reddit:y', url: 'https://reddit.com/y', handle: null, rating: null, text: 'Gave me a rash.' },
+    ],
+  };
+  const prompt = buildAnalysisPrompt(thin);
+  assert.match(prompt, /for the deodorant: coconut oil deodorant/);
+  assert.match(prompt, /never an antiperspirant/);
+  assert.match(prompt, /THIN FIRST-PARTY EVIDENCE: only 1 of these 3 records/);
+
+  const skin = buildAnalysisPrompt({ ...CORPUS, records: [CORPUS.records[0]] });
+  assert.match(skin, /for the skin cluster: coconut lotion/);
+  assert.doesNotMatch(skin, /BRAND RULES|THIN FIRST-PARTY/);
+  assert.match(buildAnalysisPrompt({ ...CORPUS, cluster: 'toothpaste' }), /Never make a whitening claim/);
+});
