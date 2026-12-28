@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '../../lib/anthropic.js';
 import { fetchAllReviews } from '../../lib/judgeme.js';
 import { getSerpResults } from '../../lib/dataforseo.js';
+import { withSerpRetry } from '../../lib/serp-retry.js';
 import { notify } from '../../lib/notify.js';
 import {
   fetchResponses as fetchZigpollResponses,
@@ -126,7 +127,8 @@ function loadEnv(root = ROOT) {
 export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   const {
     fetchReviews = fetchAllReviews,
-    fetchSerp = getSerpResults,
+    // One retry on a DataForSEO-side fault: a skipped search stays missing for a month.
+    fetchSerp = withSerpRetry(getSerpResults),
     fetchZigpoll = fetchZigpollResponses,
   } = deps;
   const e = env || loadEnv(root);
