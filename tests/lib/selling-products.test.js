@@ -144,3 +144,21 @@ test('optimizationScopeTerms fails open with no revenue data', () => {
 });
 
 console.log('✓ selling-products tests pass');
+
+test('an ingredient term matches only keywords about the ingredient', () => {
+  const scope = new Set(['lotion', 'coconut oil', 'soap', 'moisturizer']);
+  // about the ingredient itself
+  assert.equal(isKeywordSelling('coconut oil for skin', scope), true);
+  assert.equal(isKeywordSelling('benefits of coconut oil', scope), true);
+  // names a category that is in scope: passes on that category
+  assert.equal(isKeywordSelling('coconut oil soap', scope), true);
+  assert.equal(isKeywordSelling('coconut oil lotion', scope), true);
+  // names a category that is NOT in scope: the ingredient does not re-admit it
+  assert.equal(isKeywordSelling('coconut oil toothpaste', scope), false);
+  assert.equal(isKeywordSelling('coconut oil deodorant', scope), false);
+  assert.equal(isKeywordSelling('coconut oil for lips', scope), false);
+  // once that category is allowlisted, the same keyword is in scope
+  assert.equal(isKeywordSelling('coconut oil toothpaste', new Set([...scope, 'toothpaste'])), true);
+  // a category term is unaffected by the rule
+  assert.equal(isKeywordSelling('soap for sensitive skin', scope), true);
+});
