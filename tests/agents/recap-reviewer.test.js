@@ -826,10 +826,10 @@ test('minor: real reapFixUser and listFixCheckouts exist in the production wirin
   assert.match(src, /postArticleRef: async \(slug\) =>[\s\S]{0,200}shopify_article_id[\s\S]{0,80}shopify_blog_id/);
 });
 
-test('M4 + minor: CLAUDE.md states no dry re-run as recapfix, all of config/ forbidden, and every guarded file', async () => {
+test('M4 + minor: docs/claude/recap-reviewer.md states no dry re-run as recapfix, all of config/ forbidden, and every guarded file', async () => {
   const { readFileSync } = await import('node:fs');
   const { GUARD_FILES, GUARD_PREFIXES, FORBIDDEN_PATHS } = await import('../../lib/fix-diff-rules.js');
-  const doc = readFileSync('CLAUDE.md', 'utf8');
+  const doc = readFileSync('docs/claude/recap-reviewer.md', 'utf8');
   assert.ok(!doc.includes('(rebase, `npm test`, the dry re-run) runs as `recapfix`'));
   assert.match(doc, /There is no dry re-run as `recapfix`/);
   assert.ok(FORBIDDEN_PATHS.includes('config/'));
