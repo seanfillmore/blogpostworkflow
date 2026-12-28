@@ -28,7 +28,6 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '../../lib/anthropic.js';
 import { fetchAllReviews } from '../../lib/judgeme.js';
-import { searchWeb } from '../../lib/tavily.js';
 import { getSerpResults } from '../../lib/dataforseo.js';
 import { notify } from '../../lib/notify.js';
 import {
@@ -39,7 +38,7 @@ import {
 import {
   AWARENESS_LEVELS,
   normalizeJudgemeReview,
-  normalizeTavilyResult,
+  normalizeForumResult,
   normalizeSerpItem,
   normalizeZigpollResponse,
   zigpollOrderInScope,
@@ -65,13 +64,25 @@ const MODEL = LLM_MODELS.flagship;
 /**
  * Where the objections actually live — our own reviews are 4.68 stars.
  *
- * These run against Tavily scoped to REDDIT_DOMAINS. The queries used to carry
- * a literal "reddit " prefix instead, which is a search term and not a filter:
- * it pulled back the Reddit Wikipedia article, the Reddit iOS App Store page
- * and YouTube videos, all of which the analysis prompt then weighted as forum
- * friction. Broad-web coverage comes from the DataForSEO SERP pass below.
+ * These run as Google searches through DataForSEO, each prefixed with a
+ * `site:` operator for REDDIT_DOMAINS. Two earlier routes failed:
+ *  - A literal "reddit " prefix is a search term and not a filter: it pulled back
+ *    the Reddit Wikipedia article, the Reddit iOS App Store page and YouTube
+ *    videos, all of which the analysis prompt then weighted as forum friction.
+ *  - Tavily with include_domains: ['reddit.com'] worked until it began returning
+ *    zero results for any reddit.com-scoped search (HTTP 200, empty list; measured
+ *    2026-12-28, when the same query unscoped still returned results). The
+ *    2026-12-01 run had 36 Reddit records and the 2026-12-28 run had none.
+ * Measured 2026-12-28: a `site:reddit.com` search returns 10 reddit.com threads
+ * per query, each a title plus a 100 to 160 character snippet of a real comment.
+ * Broad-web coverage comes from the plain SERP pass below.
  */
 export const REDDIT_DOMAINS = ['reddit.com'];
+
+/** The Google query that scopes one external query to the Reddit domains. */
+export function redditSerpQuery(query) {
+  return `${REDDIT_DOMAINS.map((d) => `site:${d}`).join(' OR ')} ${query}`;
+}
 
 export const EXTERNAL_QUERIES = [
   'natural deodorant coconut oil lotion does it actually work',
@@ -108,14 +119,13 @@ function loadEnv(root = ROOT) {
 // ── collect ──────────────────────────────────────────────────────────────────
 
 /**
- * Build the corpus. External sources are best-effort: if Tavily or DataForSEO
+ * Build the corpus. External sources are best-effort: if Zigpoll or DataForSEO
  * fail we degrade to Judge.me-only and set partial=true rather than silently
  * shipping a thin corpus as a full one.
  */
 export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   const {
     fetchReviews = fetchAllReviews,
-    searchTavily = searchWeb,
     fetchSerp = getSerpResults,
     fetchZigpoll = fetchZigpollResponses,
   } = deps;
@@ -135,7 +145,7 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   //
   // Best-effort like every other external source: a missing key or a failed
   // request degrades the corpus to partial rather than failing the run, matching
-  // how Tavily and DataForSEO are already handled.
+  // how DataForSEO is already handled.
   const zigpollKey = e.ZIGPOLL_API_KEY || process.env.ZIGPOLL_API_KEY;
   if (!zigpollKey) {
     console.warn('  no ZIGPOLL_API_KEY — skipping survey responses');
@@ -172,34 +182,29 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
     }
   }
 
-  const tavilyKey = e.TAVILY_API_KEY || process.env.TAVILY_API_KEY;
-  if (!tavilyKey) {
-    console.warn('  no TAVILY_API_KEY — skipping Reddit collection');
-    partial = true;
-  } else {
-    // lib/tavily.js swallows every failure and returns [] — a bad key, a 401 or
-    // a network outage all look like "no results". So the honest signal is the
-    // record count, not an exception. The try/catch stays for a future
-    // implementation that throws.
-    let tavilyRecords = 0;
-    for (const query of EXTERNAL_QUERIES) {
-      try {
-        const results = await searchTavily(tavilyKey, query, {
-          maxResults: 6,
-          includeDomains: REDDIT_DOMAINS,
-        });
-        const mapped = (results || []).map(normalizeTavilyResult);
-        tavilyRecords += mapped.length;
-        records.push(...mapped);
-      } catch (err) {
-        console.warn(`  tavily "${query}" failed: ${err.message}`);
-        partial = true;
-      }
-    }
-    if (tavilyRecords === 0) {
-      console.warn('  tavily returned 0 records across all queries — treating the corpus as partial');
+  // Reddit, through a site-scoped Google search. Zero records across every query
+  // is reported as partial: an empty source is never a clean one, and that is
+  // exactly how the Tavily route failed without an error.
+  let redditRecords = 0;
+  for (const query of EXTERNAL_QUERIES) {
+    try {
+      const result = await fetchSerp(redditSerpQuery(query), 10);
+      const mapped = ((result && result.organic) || [])
+        .map((o) => normalizeForumResult({ url: o.url, title: o.title, content: o.description || o.snippet }))
+        // The operator is a request, not a guarantee. Anything off-domain is dropped
+        // here; the plain SERP pass below is where broad-web results belong.
+        .filter((r) => r.source === 'reddit');
+      redditRecords += mapped.length;
+      records.push(...mapped);
+    } catch (err) {
+      console.warn(`  reddit "${query}" failed: ${err.message}`);
       partial = true;
     }
+  }
+  console.log(`  reddit: ${redditRecords} threads from ${EXTERNAL_QUERIES.length} site-scoped searches`);
+  if (redditRecords === 0) {
+    console.warn('  reddit returned 0 records across all queries — treating the corpus as partial');
+    partial = true;
   }
 
   for (const keyword of SERP_KEYWORDS) {

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   SKIN_CLUSTER_HANDLES,
   normalizeJudgemeReview,
-  normalizeTavilyResult,
+  normalizeForumResult,
   normalizeSerpItem,
   dedupeRecords,
   filterSkinCluster,
@@ -52,8 +52,8 @@ test('normalizeJudgemeReview maps a Judge.me review onto the record shape', () =
   assert.equal(rec.url, null);
 });
 
-test('normalizeTavilyResult keys on the URL and joins title + content', () => {
-  const rec = normalizeTavilyResult({
+test('normalizeForumResult keys on the URL and joins title + content', () => {
+  const rec = normalizeForumResult({
     url: 'https://reddit.com/r/SkincareAddiction/comments/abc/',
     title: 'Does coconut oil clog pores?',
     content: 'It broke me out badly.',
@@ -66,11 +66,11 @@ test('normalizeTavilyResult keys on the URL and joins title + content', () => {
   assert.equal(rec.rating, null);
 });
 
-test('normalizeTavilyResult labels a non-reddit URL "web", not "reddit"', () => {
+test('normalizeForumResult labels a non-reddit URL "web", not "reddit"', () => {
   // Regression: the agent used to reach Reddit by prefixing "reddit" to the
   // query text and hardcode source:'reddit'. That labelled the Reddit Wikipedia
   // article, the Reddit App Store listing and YouTube videos as forum friction.
-  const rec = normalizeTavilyResult({
+  const rec = normalizeForumResult({
     url: 'https://en.wikipedia.org/wiki/Reddit',
     title: 'Reddit',
     content: 'Reddit is an American social news aggregation website.',
@@ -79,18 +79,18 @@ test('normalizeTavilyResult labels a non-reddit URL "web", not "reddit"', () => 
   assert.ok(rec.id.startsWith('web:'), `id should carry the derived source, got ${rec.id}`);
 });
 
-test('normalizeTavilyResult labels reddit subdomains and www as "reddit"', () => {
+test('normalizeForumResult labels reddit subdomains and www as "reddit"', () => {
   for (const url of [
     'https://www.reddit.com/r/SkincareAddiction/comments/abc/',
     'https://old.reddit.com/r/eczema/comments/def/',
     'https://reddit.com/r/x/1',
   ]) {
-    assert.equal(normalizeTavilyResult({ url, title: 't', content: 'c' }).source, 'reddit', url);
+    assert.equal(normalizeForumResult({ url, title: 't', content: 'c' }).source, 'reddit', url);
   }
 });
 
-test('normalizeTavilyResult falls back to "web" when there is no usable URL', () => {
-  assert.equal(normalizeTavilyResult({ url: null, title: 't', content: 'c' }).source, 'web');
+test('normalizeForumResult falls back to "web" when there is no usable URL', () => {
+  assert.equal(normalizeForumResult({ url: null, title: 't', content: 'c' }).source, 'web');
 });
 
 test('normalizeSerpItem maps a DataForSEO organic item', () => {
@@ -105,10 +105,10 @@ test('normalizeSerpItem maps a DataForSEO organic item', () => {
 });
 
 // ── dedup ───────────────────────────────────────────────────────────────────
-test('dedupeRecords collapses the same URL arriving via Tavily and SERP', () => {
+test('dedupeRecords collapses the same URL arriving via the Reddit search and SERP', () => {
   const shared = 'https://reddit.com/r/SkincareAddiction/comments/abc/';
   const out = dedupeRecords([
-    normalizeTavilyResult({ url: shared, title: 'T', content: 'body' }),
+    normalizeForumResult({ url: shared, title: 'T', content: 'body' }),
     normalizeSerpItem({ url: shared, title: 'T', description: 'body' }),
   ]);
   assert.equal(out.length, 1);
@@ -116,7 +116,7 @@ test('dedupeRecords collapses the same URL arriving via Tavily and SERP', () => 
 
 test('dedupeRecords ignores a trailing slash and querystring when comparing URLs', () => {
   const out = dedupeRecords([
-    normalizeTavilyResult({ url: 'https://reddit.com/r/x/abc/', title: 'T', content: 'b' }),
+    normalizeForumResult({ url: 'https://reddit.com/r/x/abc/', title: 'T', content: 'b' }),
     normalizeSerpItem({ url: 'https://reddit.com/r/x/abc?utm_source=g', title: 'T', description: 'b' }),
   ]);
   assert.equal(out.length, 1);
@@ -130,19 +130,19 @@ test('dedupeRecords keeps distinct Judge.me reviews that have no URL', () => {
   assert.equal(out.length, 2);
 });
 
-test('dedupeRecords keeps distinct Tavily results with no URL and different text', () => {
+test('dedupeRecords keeps distinct forum results with no URL and different text', () => {
   const out = dedupeRecords([
-    normalizeTavilyResult({ url: null, title: 'First discussion', content: 'Great product' }),
-    normalizeTavilyResult({ url: null, title: 'Second discussion', content: 'Terrible experience' }),
+    normalizeForumResult({ url: null, title: 'First discussion', content: 'Great product' }),
+    normalizeForumResult({ url: null, title: 'Second discussion', content: 'Terrible experience' }),
   ]);
   assert.equal(out.length, 2);
 });
 
-test('dedupeRecords collapses Tavily results with no URL but identical text', () => {
+test('dedupeRecords collapses forum results with no URL but identical text', () => {
   const result = { url: null, title: 'Same discussion', content: 'Same feedback' };
   const out = dedupeRecords([
-    normalizeTavilyResult(result),
-    normalizeTavilyResult(result),
+    normalizeForumResult(result),
+    normalizeForumResult(result),
   ]);
   assert.equal(out.length, 1);
 });
@@ -167,7 +167,7 @@ test('filterSkinCluster keeps skin handles and drops other clusters', () => {
 
 test('filterSkinCluster keeps handle-less external records', () => {
   const out = filterSkinCluster([
-    normalizeTavilyResult({ url: 'https://reddit.com/r/x/1', title: 'T', content: 'b' }),
+    normalizeForumResult({ url: 'https://reddit.com/r/x/1', title: 'T', content: 'b' }),
   ]);
   assert.equal(out.length, 1);
 });
