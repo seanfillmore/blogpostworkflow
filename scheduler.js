@@ -376,11 +376,14 @@ if (new Date().getDay() === 0) {
 
   // Amazon explore scripts — feed the keyword-index-builder's Stage 1.
   // These run weekly because BA is multi-GB and SQP is rate-limited.
-  // The keyword-index-builder reads the latest dump from data/amazon-explore/.
+  // The keyword-index-builder reads the latest SQP dump and the RSC split of the BA dump.
   if (!dryFlag) {
     runStep('amazon-explore-listings',     `"${NODE}" scripts/amazon/explore-listings.mjs`,                       { indent: '    ' });
     runStep('amazon-explore-sqp',          `"${NODE}" scripts/amazon/explore-search-query-performance-rsc.mjs`,    { indent: '    ', retries: 1 });
     runStep('amazon-explore-ba',           `"${NODE}" scripts/amazon/explore-brand-analytics.mjs`,                 { indent: '    ', retries: 1 });
+    // Split the dump by brand (RSC for the keyword index, Culina for the Culina fleet).
+    // Runs even when this week's download failed: an already-split dump is a no-op.
+    runStep('amazon-extract-ba',           `"${NODE}" scripts/amazon/extract-brand-analytics.mjs`,                 { indent: '    ' });
   }
 
   // Step 6: product-schema RETIRED 2026-07-20 — body_html JSON-LD injection

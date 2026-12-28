@@ -189,3 +189,50 @@ test('readUntappedCandidates treats a missing generated_at as malformed', () => 
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ── Brand Analytics split (lib/amazon/ba-extract.js) ─────────────────────────
+import { readBaExtract as _readBaExtract, BA_EXTRACT_DIR_REL as _BA_DIR } from '../../../lib/keyword-index/dump-readers.js';
+import { listAsinsByBrandFromDump as _byBrand } from '../../../lib/keyword-index/rsc-asins.js';
+import { mkdtempSync as _mkdtemp, mkdirSync as _mkdir, writeFileSync as _write } from 'node:fs';
+import { tmpdir as _tmpdir } from 'node:os';
+import { join as _join } from 'node:path';
+
+test('readBaExtract shapes the RSC split for the builder: competitors are the products that are not ours', () => {
+  const root = _mkdtemp(_join(_tmpdir(), 'bax-read-'));
+  _mkdir(_join(root, _BA_DIR), { recursive: true });
+  _write(_join(root, _BA_DIR, 'rsc-latest.json'), JSON.stringify({
+    brand: 'rsc', source: '2026-12-28-brand-analytics-production.json.gz', week: { start: '2026-12-13', end: '2026-12-19' },
+    terms: [{ term: 'Natural Deodorant', sfr: 50, tag: 'tracked', own: false, products: [
+      { asin: 'B0NATIVE', name: 'Native', rank: 1, clickShare: 0.2, conversionShare: 0.1, own: false },
+      { asin: 'B0RSC', name: 'Real Skin Care', rank: 2, clickShare: 0.1, conversionShare: 0.05, own: true },
+    ] }],
+  }));
+  const r = _readBaExtract(root, 'rsc');
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(r.byTerm['natural deodorant'], {
+    search_term: 'Natural Deodorant', search_frequency_rank: 50,
+    competitors: [{ asin: 'B0NATIVE', brand: 'Native', click_share: 0.2, conversion_share: 0.1 }],
+  });
+  assert.equal(r.week.end, '2026-12-19');
+});
+
+test('readBaExtract: a missing or malformed split is reported, never thrown and never read as empty-ok', () => {
+  const root = _mkdtemp(_join(_tmpdir(), 'bax-read-'));
+  assert.equal(_readBaExtract(root, 'rsc').status, 'missing');
+  _mkdir(_join(root, _BA_DIR), { recursive: true });
+  _write(_join(root, _BA_DIR, 'rsc-latest.json'), '{"terms":');
+  assert.equal(_readBaExtract(root, 'rsc').status, 'malformed');
+});
+
+test('listAsinsByBrandFromDump groups the shared account by title: culina / cast iron → Culina, the rest → RSC', () => {
+  const p = _join(_mkdtemp(_join(_tmpdir(), 'listings-')), '2026-12-27-listings-production.json');
+  _write(p, JSON.stringify({ items: [
+    { sku: 'a', summaries: [{ asin: 'B0A', itemName: 'Real Skin Care Coconut Deodorant' }] },
+    { sku: 'b', summaries: [{ asin: 'B0B', itemName: 'Culina Cast Iron Soap' }] },
+    { sku: 'c', summaries: [{ asin: 'B0C', itemName: 'Cast Iron Restoring Scrub' }] },
+    { sku: 'a2', summaries: [{ asin: 'B0A', itemName: 'Real Skin Care Coconut Deodorant' }] },
+    { sku: 'd', summaries: [{}] },
+  ] }));
+  assert.deepEqual(_byBrand(p), { rsc: ['B0A'], culina: ['B0B', 'B0C'] });
+  assert.deepEqual(_byBrand('/nonexistent.json'), { rsc: [], culina: [] });
+});
