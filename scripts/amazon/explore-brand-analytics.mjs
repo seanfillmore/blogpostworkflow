@@ -4,22 +4,23 @@
  *
  * The full US weekly search-terms report is several GB of JSON
  * (every department × every search term). It's too large to load
- * into memory or parse inline. This script streams the file to disk
- * and prints jq commands the user can run to inspect samples.
+ * into memory or parse inline, and too large to keep as plain text on a
+ * 24 GB server, so this script streams it to disk gzipped (about 5:1) and
+ * prints commands the user can run to inspect samples.
  *
  * Usage:
  *   node scripts/amazon/explore-brand-analytics.mjs
  */
 
 import { mkdirSync, statSync, unlinkSync, renameSync } from 'node:fs';
-import { listDumps, planPrune, requiredFreeBytes, freeBytes, readTail, isCompleteTail, PARTIAL_SUFFIX } from '../../lib/amazon/ba-retention.js';
+import { listDumps, planPrune, requiredFreeBytes, freeBytes, gzipToFile, PARTIAL_SUFFIX } from '../../lib/amazon/ba-retention.js';
 import { notify } from '../../lib/notify.js';
 import {
   getClient,
   getMarketplaceId,
   requestReport,
   pollReport,
-  streamReportToFile,
+  openReportStream,
 } from '../../lib/amazon/sp-api-client.js';
 import { settledWeekWindow } from '../../lib/amazon/report-window.js';
 
@@ -41,8 +42,8 @@ const GB = (b) => (b / 1024 ** 3).toFixed(2);
 
 // Disk policy (lib/amazon/ba-retention.js): before downloading, keep only the newest
 // COMPLETE dump (a truncated or leftover .partial one is deleted), then make sure the
-// new ~3.4 GB file fits with room to spare. 2026-11-08: pruning only after the write
-// filled the 24 GB disk mid-download and took the day's pipeline down with it.
+// new gzipped file (~1 GB) fits with room to spare. 2026-11-08: pruning only after the
+// write filled the 24 GB disk mid-download and took the day's pipeline down with it.
 {
   const before = listDumps(outDir, client.env);
   const { keep, remove } = planPrune(before);
@@ -76,32 +77,33 @@ const reportDocumentId = await pollReport(client, reportId);
 console.log(`Report document ID: ${reportDocumentId}`);
 
 const today = new Date().toISOString().slice(0, 10);
-const outPath = `${outDir}/${today}-brand-analytics-${client.env}.json`;
+const outPath = `${outDir}/${today}-brand-analytics-${client.env}.json.gz`;
 
 // Stream to .partial and rename only when complete: the keyword index reads the newest
-// *.json by mtime, so a half-written dump under the final name would be read mid-write.
+// dump by mtime, so a half-written dump under the final name would be read mid-write.
 const partialPath = outPath + PARTIAL_SUFFIX;
-console.log(`\nStreaming to ${partialPath}...`);
-let byteCount;
+console.log(`\nStreaming (gzipped) to ${partialPath}...`);
+let uncompressedBytes;
+let complete;
 try {
-  ({ byteCount } = await streamReportToFile(client, reportDocumentId, partialPath));
+  const { stream } = await openReportStream(client, reportDocumentId);
+  ({ uncompressedBytes, complete } = await gzipToFile(stream, partialPath));
 } catch (err) {
   try { unlinkSync(partialPath); } catch { /* nothing written */ }
   await notify({ subject: 'Brand Analytics dump failed mid-download', body: `${err.message}\nThe partial file was deleted; the previous complete dump is still in place.`, status: 'error', category: 'amazon', immediate: err.code === 'ENOSPC' });
   throw err;
 }
-if (!isCompleteTail(readTail(partialPath))) {
+if (!complete) {
   unlinkSync(partialPath);
-  const msg = `Brand Analytics dump was incomplete (${byteCount.toLocaleString()} bytes, does not end with "]}"); deleted. The previous complete dump is still in place.`;
+  const msg = `Brand Analytics dump was incomplete (${uncompressedBytes.toLocaleString()} bytes, does not end with "]}"); deleted. The previous complete dump is still in place.`;
   console.error(msg);
   await notify({ subject: 'Brand Analytics dump incomplete, discarded', body: msg, status: 'error', category: 'amazon' });
   process.exit(1);
 }
 renameSync(partialPath, outPath);
-const mb = (byteCount / 1024 / 1024).toFixed(1);
-const gb = (byteCount / 1024 / 1024 / 1024).toFixed(2);
-console.log(`Wrote ${byteCount.toLocaleString()} bytes (${mb} MB / ${gb} GB)`);
-console.log(`File size on disk: ${statSync(outPath).size.toLocaleString()} bytes`);
+const onDisk = statSync(outPath).size;
+console.log(`Report: ${uncompressedBytes.toLocaleString()} bytes (${GB(uncompressedBytes)} GB) uncompressed`);
+console.log(`File size on disk: ${onDisk.toLocaleString()} bytes (${GB(onDisk)} GB gzipped)`);
 
 // After a complete write, keep just this dump (the only one ever read).
 for (const f of planPrune(listDumps(outDir, client.env)).remove) {
@@ -110,16 +112,10 @@ for (const f of planPrune(listDumps(outDir, client.env)).remove) {
 }
 
 console.log(`\n--- Inspecting the data ---`);
-console.log(`The file is JSON with shape: { "dataByDepartmentAndSearchTerm": [ {...}, {...}, ... ] }`);
+console.log(`The file is gzipped JSON with shape: { "dataByDepartmentAndSearchTerm": [ {...}, {...}, ... ] }`);
 console.log(`Each row has fields like: searchTerm, searchFrequencyRank, clickedAsin, clickShareRank, etc.`);
-console.log(`\nSample commands (run from the project root):`);
+console.log(`\nSample commands (run from the project root; never gunzip it in place, the plain file is ~5x larger):`);
 console.log(`  # Peek at the structure (first 500 chars)`);
-console.log(`  head -c 500 ${outPath}`);
-console.log(`  # Count total rows`);
-console.log(`  jq '.dataByDepartmentAndSearchTerm | length' ${outPath}`);
-console.log(`  # First 5 rows`);
-console.log(`  jq '.dataByDepartmentAndSearchTerm[:5]' ${outPath}`);
-console.log(`  # Top 20 highest-frequency search terms (by rank)`);
-console.log(`  jq '.dataByDepartmentAndSearchTerm | sort_by(.searchFrequencyRank // 999999) | .[:20] | .[] | {searchTerm, searchFrequencyRank}' ${outPath}`);
-console.log(`  # Filter to your brand's clicked ASINs only (replace with your ASINs)`);
-console.log(`  jq '.dataByDepartmentAndSearchTerm | map(select(.clickedAsin == "B0B686R9FZ"))' ${outPath}`);
+console.log(`  gzip -dc ${outPath} | head -c 500`);
+console.log(`  # Rows for one of your ASINs (streams, constant memory; replace the ASIN)`);
+console.log(`  gzip -dc ${outPath} | jq -c --stream 'fromstream(2|truncate_stream(select(.[0][0]=="dataByDepartmentAndSearchTerm"))) | select(.clickedAsin == "B0B686R9FZ")'`);

@@ -63,3 +63,23 @@ test('parseBaReport handles a searchTerm whose RSC clickShareRank is not 1', asy
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('parseBaReport reads a gzipped dump (.json.gz) the same as the plain one', async () => {
+  const { gzipSync } = await import('node:zlib');
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const gz = join(mkdtempSync(join(tmpdir(), 'ba-gz-')), 'sample-brand-analytics-production.json.gz');
+  writeFileSync(gz, gzipSync(readFileSync(FIXTURE)));
+  const rscAsins = new Set(['B0FAKERSC']);
+  assert.deepEqual(await parseBaReport({ filePath: gz, rscAsins }), await parseBaReport({ filePath: FIXTURE, rscAsins }));
+});
+
+test('parseBaReport rejects on a truncated .json.gz instead of returning a partial keyword set', async () => {
+  const { gzipSync } = await import('node:zlib');
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const gz = join(mkdtempSync(join(tmpdir(), 'ba-gz-')), 'cut-brand-analytics-production.json.gz');
+  const whole = gzipSync(readFileSync(FIXTURE));
+  writeFileSync(gz, whole.subarray(0, Math.floor(whole.length / 2)));
+  await assert.rejects(parseBaReport({ filePath: gz, rscAsins: new Set(['B0FAKERSC']) }));
+});
