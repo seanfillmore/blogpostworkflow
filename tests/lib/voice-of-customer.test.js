@@ -301,9 +301,30 @@ test('renderVoiceOfCustomerMarkdown emits the five stable headings', () => {
   }
 });
 
-test('renderVoiceOfCustomerMarkdown flags a partial corpus in Source notes', () => {
+test('renderVoiceOfCustomerMarkdown names what a partial corpus is missing', () => {
+  const md = renderVoiceOfCustomerMarkdown(validAnalysis(), {
+    partial: true,
+    partialReasons: ['Google page 1: 1 of 3 searches failed'],
+  });
+  assert.match(md, /\*\*Partial corpus\.\*\* Incomplete on this run: Google page 1: 1 of 3 searches failed\./);
+  // Regression (2026-12-28): one failed Google search made the file claim the
+  // objections came from our own reviews only, while 58 Reddit threads were in it.
+  assert.doesNotMatch(md, /understates friction|our own reviews/);
+});
+
+test('renderVoiceOfCustomerMarkdown warns about friction only when Reddit returned nothing', () => {
+  const md = renderVoiceOfCustomerMarkdown(validAnalysis(), {
+    partial: true,
+    partialReasons: ['Reddit: no threads from any of the 6 searches'],
+  });
+  assert.match(md, /No Reddit data on this run/);
+  assert.match(md, /understates friction/);
+});
+
+test('renderVoiceOfCustomerMarkdown still flags a partial corpus that recorded no reason', () => {
   const md = renderVoiceOfCustomerMarkdown(validAnalysis(), { partial: true });
-  assert.match(md, /generated without external friction data/);
+  assert.match(md, /\*\*Partial corpus\.\*\* At least one source was incomplete/);
+  assert.doesNotMatch(renderVoiceOfCustomerMarkdown(validAnalysis(), { partial: false }), /Partial corpus/);
 });
 
 test('renderVoiceOfCustomerMarkdown puts evidence count and quote on every entry', () => {

@@ -131,7 +131,11 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   } = deps;
   const e = env || loadEnv(root);
   const records = [];
-  let partial = false;
+  // Every gap is NAMED. `partial` alone said "something was incomplete", and the
+  // artifact then claimed the objections came from our own reviews only, which was
+  // false on 2026-12-28: one of three Google searches failed while Reddit was whole.
+  const gaps = [];
+  const failed = { reddit: 0, serp: 0 };
 
   const shop = e.JUDGEME_SHOP_DOMAIN || 'realskincare-com.myshopify.com';
   const reviews = await fetchReviews(shop, e.JUDGEME_API_TOKEN);
@@ -149,7 +153,7 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
   const zigpollKey = e.ZIGPOLL_API_KEY || process.env.ZIGPOLL_API_KEY;
   if (!zigpollKey) {
     console.warn('  no ZIGPOLL_API_KEY — skipping survey responses');
-    partial = true;
+    gaps.push('Zigpoll survey responses: skipped, no API key');
   } else {
     try {
       const responses = await fetchZigpoll({
@@ -178,7 +182,7 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
       );
     } catch (err) {
       console.warn(`  zigpoll failed: ${err.message}`);
-      partial = true;
+      gaps.push('Zigpoll survey responses: the request failed');
     }
   }
 
@@ -198,13 +202,15 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
       records.push(...mapped);
     } catch (err) {
       console.warn(`  reddit "${query}" failed: ${err.message}`);
-      partial = true;
+      failed.reddit++;
     }
   }
   console.log(`  reddit: ${redditRecords} threads from ${EXTERNAL_QUERIES.length} site-scoped searches`);
   if (redditRecords === 0) {
     console.warn('  reddit returned 0 records across all queries — treating the corpus as partial');
-    partial = true;
+    gaps.push(`Reddit: no threads from any of the ${EXTERNAL_QUERIES.length} searches`);
+  } else if (failed.reddit) {
+    gaps.push(`Reddit: ${failed.reddit} of ${EXTERNAL_QUERIES.length} searches failed`);
   }
 
   for (const keyword of SERP_KEYWORDS) {
@@ -213,19 +219,28 @@ export async function collectCorpus({ env, root = ROOT, deps = {} } = {}) {
       records.push(...((result && result.organic) || []).map(normalizeSerpItem));
     } catch (err) {
       console.warn(`  dataforseo "${keyword}" failed: ${err.message}`);
-      partial = true;
+      failed.serp++;
     }
   }
+  if (failed.serp) gaps.push(`Google page 1: ${failed.serp} of ${SERP_KEYWORDS.length} searches failed`);
+  const partial = gaps.length > 0;
 
   const clean = filterSkinCluster(dedupeRecords(records)).filter((r) => r.text);
-  console.log(`  corpus: ${clean.length} records (partial=${partial})`);
+  console.log(`  corpus: ${clean.length} records (partial=${partial}${partial ? `: ${gaps.join('; ')}` : ''})`);
 
   return {
     generated_at: new Date().toISOString(),
     cluster: 'skin',
     partial,
+    partial_reasons: gaps,
     records: clean,
   };
+}
+
+/** One line naming what a partial corpus is missing. A corpus cached before 2026-12-28 has no reasons. */
+export function partialSummary(corpus) {
+  const reasons = (corpus && corpus.partial_reasons) || [];
+  return reasons.length ? reasons.join('; ') : 'a source was incomplete (not recorded which)';
 }
 
 export function writeCorpus(corpus, { root = ROOT } = {}) {
@@ -357,7 +372,7 @@ export function buildAnalysisPrompt(corpus) {
     '  not copy, so quote the reviewer exactly there and never launder a quote to survive',
     '  this rule.',
     '',
-    `CORPUS (${corpus.records.length} records${corpus.partial ? ', PARTIAL — external sources incomplete' : ''}):`,
+    `CORPUS (${corpus.records.length} records${corpus.partial ? `, PARTIAL — ${partialSummary(corpus)}` : ''}):`,
     '',
   ];
 
@@ -483,7 +498,10 @@ export function writeArtifacts({ analysis, corpus, root = ROOT }) {
   // last month — three artifacts that are supposed to agree, silently skewed.
   const personasJsonBody = JSON.stringify(personasJson, null, 2);
   const personasMdBody = renderPersonasMarkdown(safeAnalysis);
-  const vocMdBody = renderVoiceOfCustomerMarkdown(safeAnalysis, { partial: corpus.partial });
+  const vocMdBody = renderVoiceOfCustomerMarkdown(safeAnalysis, {
+    partial: corpus.partial,
+    partialReasons: corpus.partial_reasons || [],
+  });
 
   writeFileSync(personasJsonPath, personasJsonBody, 'utf8');
   writeFileSync(personasMdPath, personasMdBody, 'utf8');
@@ -568,7 +586,7 @@ async function main() {
 
     await notify({
       subject: `Voice-of-customer refreshed — ${paths.personaCount} personas`,
-      body: `Corpus: ${corpus.records.length} records${corpus.partial ? ' (PARTIAL — external sources incomplete)' : ''}.\n`
+      body: `Corpus: ${corpus.records.length} records${corpus.partial ? ` (PARTIAL — ${partialSummary(corpus)})` : ''}.\n`
           + `Personas: ${paths.personaCount} written of ${analysis.personas.length} produced. `
           + `Objections: ${(analysis.objections || []).length}.\n`
           // Never a silent loss: an angle removed here is an angle the ad pipeline can

@@ -121,6 +121,20 @@ async function seedOpen(store) {
 
 const filesIn = (d) => fs.readdirSync(d);
 
+// The route answers first and deletes the multer temp file in a `finally` afterwards,
+// so a successful response can arrive before the delete lands. Reading the folder the
+// instant the response resolved failed now and then under the parallel suite; a 50 ms
+// delay before the unlink reproduced it every time. Wait for the folder to empty, up
+// to 2 s, and return what is left so a file that is never deleted still fails.
+async function leftAfterCleanup(d, { timeoutMs = 2000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const left = filesIn(d);
+    if (left.length === 0 || Date.now() >= deadline) return left;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 test('isPublicContestPath: public exactly for the listed paths, never for admin', () => {
   for (const p of ['/contest/vote', '/contest/enter', '/contest/tv', '/contest/recipes', '/contest/qr.svg',
     '/contest/assets/app.js', '/contest/photos/x.webp', '/api/contest/public', '/api/contest/vote',
@@ -210,7 +224,7 @@ test('submit with a text file as photo is a 400, nothing stored, and the temp fi
   const { res } = await call(routes, { method: 'POST', url: '/api/contest/submit', ...mp });
   assert.equal(res.statusCode, 400, res.body);
   assert.match(res.json().error, /image/i);
-  assert.deepEqual(filesIn(uploadDir), [], 'no multer temp file left behind');
+  assert.deepEqual(await leftAfterCleanup(uploadDir), [], 'no multer temp file left behind');
   assert.equal(store.read().dishes.length, 0, 'the half-submission was rolled back');
 });
 
@@ -231,7 +245,7 @@ test('submit with a real image stores the dish and returns an edit URL; temp fil
   assert.equal(res.statusCode, 200, res.body);
   const { editUrl } = res.json();
   assert.match(editUrl, /^\/contest\/enter\?edit=[A-Za-z0-9_-]+$/);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
   const dish = store.read().dishes[0];
   assert.equal(dish.photoVersion, 1);
   assert.deepEqual(dish.allergens, ['milk']);
@@ -280,7 +294,7 @@ test('submit without a photo is a 400', async () => {
   const { res } = await call(routes, { method: 'POST', url: '/api/contest/submit', ...mp });
   assert.equal(res.statusCode, 400);
   assert.match(res.json().error, /photo/i);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
 });
 
 test('GET /api/contest/public never carries editTokenHash and sends no-store', async () => {
@@ -387,7 +401,7 @@ test('a cook photo edit on an approved dish re-pends it, versions the file and d
   assert.equal(dish.photoVersion, 2);
   assert.equal(p.res.json().dish.photoUrl, `/contest/photos/${id}-2.webp`);
   assert.deepEqual(filesIn(join(dir, 'photos')), [`${id}-2.webp`]);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
 
   const img = await call(routes, { url: `/contest/photos/${id}-2.webp` });
   assert.equal(img.res.statusCode, 200);
@@ -427,7 +441,7 @@ test('if the state update fails after staging a photo, the staged file is delete
   assert.notEqual(r?.res?.statusCode, 200);
   assert.deepEqual(filesIn(join(dir, 'photos')), [`${id}-1.webp`], 'staged v2 removed, v1 intact');
   assert.equal(store.read().dishes[0].photoVersion, 1);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
 });
 
 test('admin dish-update with a photo bumps the version and deletes the old file', async () => {
@@ -470,7 +484,7 @@ test('submit is refused before the upload is parsed when entries are closed or t
   assert.equal(closed.res.statusCode, 409);
   assert.equal(closed.res.json().error, 'dish entries are closed');
   assert.equal(closed.req.destroyed, true);
-  assert.deepEqual(filesIn(uploadDir), [], 'multer never ran');
+  assert.deepEqual(await leftAfterCleanup(uploadDir), [], 'multer never ran');
 
   await store.update((s) => {
     const st = setSubmissionsOpen(s, true);
@@ -480,7 +494,7 @@ test('submit is refused before the upload is parsed when entries are closed or t
   const full = await call(routes, { method: 'POST', url: '/api/contest/submit', ...mp });
   assert.equal(full.res.statusCode, 409);
   assert.match(full.res.json().error, /full/);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
 });
 
 test('own-dish update is refused before parsing for an unknown token or a contest past setup', async () => {
@@ -498,7 +512,7 @@ test('own-dish update is refused before parsing for an unknown token or a contes
   const late = await call(routes, { method: 'POST', url: `/api/contest/submission?token=${token}`, ...(await mp()) });
   assert.equal(late.res.statusCode, 409);
   assert.equal(late.req.destroyed, true);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
 });
 
 test('own-dish updates share the per-IP submission limiter', async () => {
@@ -543,7 +557,7 @@ test('a text field over 64 KB and too many fields are plain 400s with no temp fi
   const r2 = await call(routes, { method: 'POST', url: '/api/contest/submit', ...multipart(many) });
   assert.equal(r2.res.statusCode, 400);
   assert.match(r2.res.json().error, /too many fields/);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
   assert.equal(store.read().dishes.length, 0);
 });
 
@@ -558,7 +572,7 @@ test('a GIF or SVG submitted as the photo is a plain 400 and nothing is stored',
     assert.equal(res.json().error, 'That file is not a supported image');
   }
   assert.equal(store.read().dishes.length, 0);
-  assert.deepEqual(filesIn(uploadDir), []);
+  assert.deepEqual(await leftAfterCleanup(uploadDir), []);
   assert.equal(fs.existsSync(join(dir, 'photos')) ? filesIn(join(dir, 'photos')).length : 0, 0);
 });
 

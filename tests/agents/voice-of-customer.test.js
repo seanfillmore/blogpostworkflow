@@ -264,11 +264,11 @@ test('writeArtifacts carries the partial flag into personas.json and the markdow
   mkdirSync(join(root, 'data', 'context'), { recursive: true });
   mkdirSync(join(root, 'data', 'reports', 'voice-of-customer'), { recursive: true });
 
-  const corpus = { ...CORPUS, partial: true };
+  const corpus = { ...CORPUS, partial: true, partial_reasons: ['Google page 1: 1 of 3 searches failed'] };
   const paths = writeArtifacts({ analysis: fixtureAnalysis(), corpus, root });
 
   assert.equal(JSON.parse(readFileSync(paths.personasJsonPath, 'utf8')).partial, true);
-  assert.match(readFileSync(paths.vocMdPath, 'utf8'), /generated without external friction data/);
+  assert.match(readFileSync(paths.vocMdPath, 'utf8'), /Partial corpus\.\*\* Incomplete on this run: Google page 1: 1 of 3 searches failed/);
 });
 
 // Regression: getSerpResults() returns { organic, serpFeatures }, not a bare array.
@@ -298,6 +298,7 @@ test('collectCorpus keeps the reddit records when only the plain SERP pass throw
     }),
   });
   assert.equal(corpus.partial, true);
+  assert.deepEqual(corpus.partial_reasons, ['Google page 1: 3 of 3 searches failed']);
   assert.ok(corpus.records.some((r) => r.source === 'reddit'), 'reddit records should still be present');
 });
 
@@ -312,6 +313,7 @@ test('collectCorpus sets partial:true when every reddit search returns no result
     }),
   });
   assert.equal(corpus.partial, true);
+  assert.deepEqual(corpus.partial_reasons, ['Reddit: no threads from any of the 6 searches']);
   assert.ok(!corpus.records.some((r) => r.source === 'reddit'));
   assert.ok(corpus.records.some((r) => r.source === 'judgeme'));
   assert.ok(corpus.records.some((r) => r.source === 'serp'));
@@ -320,6 +322,7 @@ test('collectCorpus sets partial:true when every reddit search returns no result
 test('collectCorpus yields partial:false when all four sources succeed', async () => {
   const corpus = await collectCorpus({ env: FULL_ENV, deps: fullDeps() });
   assert.equal(corpus.partial, false);
+  assert.deepEqual(corpus.partial_reasons, []);
 });
 
 // ── zigpoll source ──────────────────────────────────────────────────────────
