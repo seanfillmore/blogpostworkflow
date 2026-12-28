@@ -1,11 +1,12 @@
 {
-  "_comment": "Which product categories are worth spending optimization budget on. Set 2026-08-03: narrowed to lotion only as a 60-day cost trial. Widened 2026-12-27 by Sean to lotion, coconut oil, soap and moisturizer: the review was overdue and the token-cost reason ended when fleet LLM calls moved to the subscription (2026-09-16). Terms are matched as substrings against a page's target keyword using the vocabulary in lib/product-scope.js, except that \"coconut oil\" is an ingredient term: it admits a keyword only when the keyword names no product category outside this list, so \"coconut oil toothpaste\" stays out while toothpaste is out (lib/selling-products.js, INGREDIENT_TERMS). Set \"terms\" to null to fall back to \"every category with any recorded revenue\".",
+  "_comment": "Which product categories are worth spending optimization budget on. Set 2026-08-03: narrowed to lotion only as a 60-day cost trial. Widened 2026-12-27 by Sean to lotion, coconut oil, soap, moisturizer and cream: the review was overdue and the token-cost reason ended when fleet LLM calls moved to the subscription (2026-09-16). Terms are matched as substrings against a page's target keyword using the vocabulary in lib/product-scope.js, except that \"coconut oil\" is an ingredient term: it admits a keyword only when the keyword names no product category outside this list, so \"coconut oil toothpaste\" stays out while toothpaste is out (lib/selling-products.js, INGREDIENT_TERMS). Set \"terms\" to null to fall back to \"every category with any recorded revenue\".",
   "terms": [
     "lotion",
     "coconut oil",
     "soap",
-    "moisturizer"
+    "moisturizer",
+    "cream"
   ],
   "setOn": "2026-12-27",
-  "reviewNote": "Widened from lotion-only on 2026-12-27. Still out of scope: deodorant, toothpaste, cream, lip balm. No review date is set; widening or narrowing again is an operator decision."
+  "reviewNote": "Widened from lotion-only on 2026-12-27. Still out of scope: deodorant, toothpaste, lip balm. No review date is set; widening or narrowing again is an operator decision."
 }
