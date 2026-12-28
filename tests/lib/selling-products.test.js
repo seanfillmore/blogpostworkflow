@@ -162,3 +162,12 @@ test('an ingredient term matches only keywords about the ingredient', () => {
   // a category term is unaffected by the rule
   assert.equal(isKeywordSelling('soap for sensitive skin', scope), true);
 });
+
+test('a term sold under another title word is not reported as unsold', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scope-alias-'));
+  writeFileSync(join(dir, '2026-12-01.json'), JSON.stringify({ topProducts: [
+    { title: 'Coconut Moisturizer', revenue: 50 }, { title: 'Coconut Oil Deodorant', revenue: 20 },
+  ] }));
+  const { unsold } = optimizationScopeTerms({ snapshotsDir: dir, config: { terms: ['cream', 'antiperspirant', 'toothpaste'] } });
+  assert.deepEqual(unsold, ['toothpaste'], 'cream and antiperspirant ride on moisturizer and deodorant; toothpaste really is unsold here');
+});
