@@ -372,26 +372,38 @@ test('importRecipeFromUrl: extracts, or throws no_recipe', async () => {
 
 const MB3 = 3_000_000;
 const timed = (fn) => { const t0 = performance.now(); const out = fn(); return { out, ms: performance.now() - t0 }; };
+const fastest = (fn, runs = 2) => Math.min(...Array.from({ length: runs }, () => timed(fn).ms));
 
-test('extractRecipe stays linear on hostile 3 MB pages (each < 300 ms)', () => {
-  const ingredientOfAngles = JSON.stringify({ '@type': 'Recipe', name: 'Bad', recipeIngredient: ['<'.repeat(MB3)] });
-  const shapes = {
-    'repeated <script>': '<script>'.repeat(Math.ceil(MB3 / 8)),
-    'repeated <script (no >)': '<script '.repeat(Math.ceil(MB3 / 8)),
-    'ingredient of 3 MB of <': `<script type="application/ld+json">${ingredientOfAngles}</script>`,
-    'many <meta without >': '<meta property="og:site_name" '.repeat(Math.ceil(MB3 / 31)),
-    'type= then 3 MB of spaces': `<script type=${' '.repeat(MB3)}></script>`,
-    'step string of 3 MB of <p': JSON.stringify({ '@type': 'Recipe', name: 'B', recipeInstructions: '<p'.repeat(MB3 / 2) }).replace(/^/, '<script type="application/ld+json">').concat('</script>'),
-    'many <br without >': `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'C', recipeInstructions: '<br '.repeat(MB3 / 4) })}</script>`,
-    'totalTime of 3 MB': `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'D', recipeIngredient: ['a'], totalTime: `P${'1'.repeat(MB3)}` })}</script>`,
-    'many tiny script blocks': '<script type="application/ld+json">{}</script>'.repeat(Math.ceil(MB3 / 45)),
-  };
-  for (const [label, html] of Object.entries(shapes)) {
-    const { ms } = timed(() => extractRecipe(html));
-    assert.ok(ms < 300, `${label}: ${ms.toFixed(0)} ms`);
+const hostileShapes = (n) => ({
+  'repeated <script>': '<script>'.repeat(Math.ceil(n / 8)),
+  'repeated <script (no >)': '<script '.repeat(Math.ceil(n / 8)),
+  'ingredient of n of <': `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'Bad', recipeIngredient: ['<'.repeat(n)] })}</script>`,
+  'many <meta without >': '<meta property="og:site_name" '.repeat(Math.ceil(n / 31)),
+  'type= then n spaces': `<script type=${' '.repeat(n)}></script>`,
+  'step string of n of <p': JSON.stringify({ '@type': 'Recipe', name: 'B', recipeInstructions: '<p'.repeat(n / 2) }).replace(/^/, '<script type="application/ld+json">').concat('</script>'),
+  'many <br without >': `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'C', recipeInstructions: '<br '.repeat(n / 4) })}</script>`,
+  'totalTime of n': `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'D', recipeIngredient: ['a'], totalTime: `P${'1'.repeat(n)}` })}</script>`,
+  'many tiny script blocks': '<script type="application/ld+json">{}</script>'.repeat(Math.ceil(n / 45)),
+});
+
+// A page passes on EITHER reading: under the absolute budget, or scaling linearly.
+// The budget alone failed on main while passing alone: `npm test` runs every file in
+// parallel, and a starved process took over 300 ms of wall time for the tiny-blocks page
+// (about 100 ms idle; CPU time is no steadier, GC threads are charged to it). Starvation
+// slows the quarter-size page too, so the ratio holds: linear work costs about 4x for 4x
+// the input and quadratic work about 16x, and 8x separates them. A quadratic regression
+// fails both readings: it takes seconds at 3 MB.
+test('extractRecipe stays linear on hostile 3 MB pages', () => {
+  const big = hostileShapes(MB3);
+  const quarter = hostileShapes(MB3 / 4);
+  for (const [label, html] of Object.entries(big)) {
+    const ms = fastest(() => extractRecipe(html));
+    if (ms < 300) continue;
+    const base = Math.max(fastest(() => extractRecipe(quarter[label])), 1);
+    assert.ok(ms <= base * 8, `${label}: ${ms.toFixed(0)} ms at 3 MB, ${base.toFixed(0)} ms at 0.75 MB`);
   }
   // And the truncation keeps a usable result for the big-ingredient page.
-  const r = extractRecipe(shapes['ingredient of 3 MB of <']);
+  const r = extractRecipe(big['ingredient of n of <']);
   assert.ok(r === null || r.ingredients.every((i) => i.length <= 2000));
 });
 

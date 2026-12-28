@@ -51,6 +51,7 @@ const GATED = [
   { file: 'agents/publisher/index.js', kind: 'rewrite', records: true, why: 'publishApprovedQueueItems; its update branch is transport, gated by callers' },
   { file: 'agents/technical-seo/index.js', kind: 'serp', records: true, why: 'fix-meta + fix-titles on articles; link/tag fixes are repair' },
   { file: 'scripts/create-meta-ab.js', kind: 'serp', records: true },
+  { file: 'scripts/fix-reale-skincare-link-titles.mjs', kind: 'repair', records: false },
 ];
 
 /** Writers that need no gate call: compliance and repair are always allowed. */
