@@ -372,7 +372,6 @@ test('importRecipeFromUrl: extracts, or throws no_recipe', async () => {
 
 const MB3 = 3_000_000;
 const timed = (fn) => { const t0 = performance.now(); const out = fn(); return { out, ms: performance.now() - t0 }; };
-const fastest = (fn, runs = 2) => Math.min(...Array.from({ length: runs }, () => timed(fn).ms));
 
 const hostileShapes = (n) => ({
   'repeated <script>': '<script>'.repeat(Math.ceil(n / 8)),
@@ -389,18 +388,27 @@ const hostileShapes = (n) => ({
 // A page passes on EITHER reading: under the absolute budget, or scaling linearly.
 // The budget alone failed on main while passing alone: `npm test` runs every file in
 // parallel, and a starved process took over 300 ms of wall time for the tiny-blocks page
-// (about 100 ms idle; CPU time is no steadier, GC threads are charged to it). Starvation
-// slows the quarter-size page too, so the ratio holds: linear work costs about 4x for 4x
-// the input and quadratic work about 16x, and 8x separates them. A quadratic regression
-// fails both readings: it takes seconds at 3 MB.
+// (about 100 ms idle; CPU time is no steadier, GC threads are charged to it).
+//
+// The scaling reading times the quarter-size page and the full page back to back, three
+// times, and takes the BEST ratio. Timing them far apart failed under two suites at once
+// (770 ms against 72 ms, a ratio of 10.7 for work measured linear from 0.75 to 12 MB):
+// the load changed between the two readings. Linear work costs about 4x for 4x the
+// input and quadratic work about 16x on every pair, so a best ratio under 8 separates
+// them. A quadratic regression fails both readings: it takes seconds at 3 MB.
 test('extractRecipe stays linear on hostile 3 MB pages', () => {
   const big = hostileShapes(MB3);
   const quarter = hostileShapes(MB3 / 4);
   for (const [label, html] of Object.entries(big)) {
-    const ms = fastest(() => extractRecipe(html));
-    if (ms < 300) continue;
-    const base = Math.max(fastest(() => extractRecipe(quarter[label])), 1);
-    assert.ok(ms <= base * 8, `${label}: ${ms.toFixed(0)} ms at 3 MB, ${base.toFixed(0)} ms at 0.75 MB`);
+    const first = timed(() => extractRecipe(html)).ms;
+    if (first < 300) continue;
+    const ratios = [];
+    for (let i = 0; i < 3; i++) {
+      const base = Math.max(timed(() => extractRecipe(quarter[label])).ms, 1);
+      ratios.push(timed(() => extractRecipe(html)).ms / base);
+    }
+    const best = Math.min(...ratios);
+    assert.ok(best <= 8, `${label}: ${first.toFixed(0)} ms at 3 MB, and 3 MB costs ${ratios.map((r) => r.toFixed(1)).join(' / ')} times 0.75 MB`);
   }
   // And the truncation keeps a usable result for the big-ingredient page.
   const r = extractRecipe(big['ingredient of n of <']);
