@@ -41,6 +41,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '../../lib/anthropic.js';
 import { getSerpResults } from '../../lib/dataforseo.js';
+import { withSerpRetry } from '../../lib/serp-retry.js';
 import { notify as realNotify } from '../../lib/notify.js';
 import { AWARENESS_LEVELS, sanitizePersonas, formatPersonaDrops } from '../../lib/voice-of-customer.js';
 import { overlayPersonas } from '../../lib/operator-angles.js';
@@ -679,7 +680,9 @@ async function main() {
 
     console.log(`demand-miner: running…${limit ? ` (--limit ${limit}, clamped to SEED_CAP)` : ''}`);
     const result = await runDemandMiner({
-      getSerpResults,
+      // One retry on a DataForSEO-side fault: 4 of 40 seeds were lost to
+      // "Internal SE Server Error" on 2026-12-28, and a skipped seed stays missing for a month.
+      getSerpResults: withSerpRetry(getSerpResults),
       anthropic,
       readJson: (p) => realReadJson(p),
       writeArtifacts: (files) => realWriteArtifacts(files),
