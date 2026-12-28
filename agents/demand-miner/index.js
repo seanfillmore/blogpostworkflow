@@ -384,8 +384,8 @@ export async function runDemandMiner({
   personasFile = sanitizePersonasStep(personasFile);
 
   // Leaks are unfiltered site-wide GSC queries — filter to SKIN_LEAK_CLUSTERS BEFORE
-  // deriveSeeds so a run never spends paid seeds mining an excluded cluster (toothpaste,
-  // hair, brand, unclustered). See lib/demand-questions.js's filterLeaksToSkinCluster
+  // deriveSeeds so a run never spends paid seeds mining an excluded cluster (hair,
+  // brand, unclustered; toothpaste has been mined since 2026-12-27). See lib/demand-questions.js's filterLeaksToSkinCluster
   // docstring for why, and the CLUSTERS comment above for what this artifact's
   // `clusters` field does and doesn't cover.
   //
