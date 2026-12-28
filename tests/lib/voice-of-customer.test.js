@@ -10,6 +10,13 @@ import {
   normalizeSerpItem,
   dedupeRecords,
   filterSkinCluster,
+  filterCluster,
+  VOC_CLUSTERS,
+  vocCluster,
+  vocContextFiles,
+  zigpollOrderInScope,
+  sourceMixNote,
+  countSources,
   AWARENESS_LEVELS,
   validateAnalysis,
   findUnsourcedQuotes,
@@ -579,4 +586,54 @@ test('vocForCopy on the real committed file is claim-free', () => {
   if (!existsSync(p)) return;
   const { dropped } = sanitizeVocMarkdownWithReport(vocForCopy(readFileSync(p, 'utf8')));
   assert.deepEqual(dropped.map((d) => d.text.slice(0, 70)), []);
+});
+
+// ── every product group (2026-12-28) ────────────────────────────────────────
+
+test('VOC_CLUSTERS covers every single product once, with skin first and unchanged', () => {
+  assert.deepEqual(VOC_CLUSTERS.map((c) => c.key), ['skin', 'deodorant', 'toothpaste', 'lip-balm']);
+  assert.equal(VOC_CLUSTERS[0].handles, SKIN_CLUSTER_HANDLES);
+  const handles = VOC_CLUSTERS.flatMap((c) => c.handles);
+  assert.equal(new Set(handles).size, handles.length, 'no product belongs to two clusters');
+  assert.deepEqual(handles.filter((h) => !SKIN_CLUSTER_HANDLES.includes(h)).sort(),
+    ['coconut-oil-deodorant', 'coconut-oil-lip-balm', 'coconut-oil-toothpaste']);
+  for (const c of VOC_CLUSTERS) {
+    assert.ok(c.externalQueries.length >= 4 && c.serpKeywords.length >= 2, c.key);
+    assert.ok(c.externalQueries.every((q) => !/\breddit\b/i.test(q)), `${c.key}: the domain filter replaces the word`);
+  }
+  assert.throws(() => vocCluster('hair'), /unknown cluster "hair"/);
+});
+
+test('vocContextFiles keeps the bare names for skin and suffixes the rest', () => {
+  assert.deepEqual(vocContextFiles('skin'), {
+    personasJson: 'personas.json', personasMd: 'personas.md', vocMd: 'voice-of-customer.md',
+  });
+  assert.equal(vocContextFiles('lip-balm').personasJson, 'personas-lip-balm.json');
+  assert.equal(vocContextFiles('toothpaste').vocMd, 'voice-of-customer-toothpaste.md');
+});
+
+test('filterCluster and zigpollOrderInScope follow the cluster they are given', () => {
+  const out = filterCluster([
+    { handle: 'coconut-oil-deodorant' }, { handle: 'coconut-lotion' }, { handle: null },
+  ], vocCluster('deodorant').handles);
+  assert.deepEqual(out.map((r) => r.handle), ['coconut-oil-deodorant', null]);
+  assert.equal(zigpollOrderInScope(['Coconut Oil Toothpaste'], vocCluster('toothpaste').zigpollClusters), true);
+  assert.equal(zigpollOrderInScope(['Coconut Oil Toothpaste']), false, 'the default scope is still skin');
+  assert.equal(zigpollOrderInScope(['Natural Coconut Oil Lip Balm'], vocCluster('lip-balm').zigpollClusters), true);
+});
+
+test('the rendered files say when the evidence is mostly not our own customers', () => {
+  const thin = countSources([{ source: 'judgeme' }, { source: 'reddit' }, { source: 'reddit' }, { source: 'serp' }]);
+  assert.match(sourceMixNote(thin), /1 from our own customers \(1 reviews, 0 survey answers\) and 3 from outside/);
+  assert.match(sourceMixNote(thin), /Mostly outside evidence/);
+  assert.doesNotMatch(sourceMixNote({ judgeme: 9, reddit: 2 }), /Mostly outside/);
+  assert.equal(sourceMixNote(null), null);
+
+  const md = renderVoiceOfCustomerMarkdown(validAnalysis(), { label: 'deodorant', sourceCounts: thin });
+  assert.match(md, /^# Voice of Customer — deodorant/);
+  assert.match(md, /Mostly outside evidence/);
+  assert.match(renderPersonasMarkdown(validAnalysis(), { label: 'deodorant', sourceCounts: thin }), /^# Personas — deodorant\n\n> Generated[^\n]*\n\n> Evidence mix/);
+  // Unchanged default: the skin files keep the heading other agents grep for.
+  assert.match(renderVoiceOfCustomerMarkdown(validAnalysis()), /^# Voice of Customer — skin cluster/);
+  assert.match(renderPersonasMarkdown(validAnalysis()), /^# Personas — skin cluster/);
 });
