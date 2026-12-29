@@ -262,7 +262,7 @@
             "image": "shopify:\/\/shop_images\/baking-soda.webp",
             "title": "Baking Soda",
             "title_size": "medium",
-            "text": "<p><em>A gentle polish.<\/em> Aluminum-free baking soda lifts surface stains, and it is softer than your teeth. The cheap grit most brands use is harder than your teeth and wears them down over years of daily brushing. Baking soda does not.<\/p>",
+            "text": "<p><em>A gentle polish.<\/em> Aluminum-free baking soda does the polishing, and it is softer than your teeth. The cheap grit most brands use is harder than your teeth and wears them down over years of daily brushing. Baking soda does not.<\/p>",
             "button_label": ""
           }
         },
@@ -407,7 +407,7 @@
         "faq-1": {
           "type": "collapsible_row",
           "settings": {
-            "heading": "Why is the texture sometimes firmer or thinner?",
+            "heading": "Why is it thinner than regular toothpaste?",
             "row_content": "<p><strong>It is a gel, not a paste<\/strong> — thinner than drugstore toothpaste is correct, not a defect. Use it on a dry brush and it stays put; add water and it will run off, because there is no SLS in it to hold it together. Beyond that, the texture shifts batch to batch because cold-pressed virgin coconut oil shifts batch to batch. Every harvest is a little different. Refined oil is uniform because the lab strips that variation out, along with most of what makes the oil worth using. We accept that, because it is what real oil does. Shake before use; coconut oil firms up below 76&deg;F.<\/p>",
             "page": ""
           }
@@ -416,7 +416,7 @@
           "type": "collapsible_row",
           "settings": {
             "heading": "Does this toothpaste contain fluoride?",
-            "row_content": "<p>No fluoride. We made this for people who prefer to avoid it. The cleaning comes from three things: cold-pressed coconut oil, aluminum-free baking soda and wildcrafted myrrh. If you want fluoride too, you can pair this with a fluoride rinse.<\/p>",
+            "row_content": "<p>No fluoride. We made this for people who prefer to avoid it. The cleaning comes from three things: cold-pressed coconut oil, aluminum-free baking soda and wildcrafted myrrh. We do not make a cavity claim for it. If you want fluoride too, you can pair this with a fluoride rinse, and your dentist can tell you what suits your teeth.<\/p>",
             "page": ""
           }
         },
@@ -440,7 +440,7 @@
           "type": "collapsible_row",
           "settings": {
             "heading": "Why is the mint flavor so mild?",
-            "row_content": "<p>The mint here is essential-oil mild — organic peppermint and spearmint, not synthetic flavor amplifiers. If you're used to industrial toothpaste, the first few brushings will feel quiet. Many customers come to prefer it. The Cinnamon Spice variation is more assertive if you want a stronger hit, because cinnamon essential oil is naturally stronger than mint.<\/p>",
+            "row_content": "<p>The mint here is essential-oil mild — organic peppermint and spearmint, not synthetic flavor amplifiers. If you're used to industrial toothpaste, the first few brushings will feel quiet. Many customers come to prefer it. The Cinnamon Spice variation is more assertive if you want a stronger hit, because cinnamon essential oil is naturally stronger than mint. You may also notice a light baking-soda note at first. That is the baking soda itself. Nothing is added to cover it.<\/p>",
             "page": ""
           }
         },
@@ -449,6 +449,22 @@
           "settings": {
             "heading": "How is this different from other natural toothpastes?",
             "row_content": "<p>\"Natural\" is essentially unregulated, and a lot of it isn't very. Read any natural toothpaste's ingredient list against ours and you'll typically find one or more of:<\/p><ul><li><strong>A foaming agent<\/strong> — SLS, sodium lauroyl sarcosinate, or sodium cocoyl glutamate. We use none. Foam doesn't clean, and SLS is a known canker-sore trigger.<\/li><li><strong>An abrasive harder than enamel<\/strong> — hydrated silica, calcium carbonate, or charcoal. We use baking soda, which is softer than enamel and adds pH balancing.<\/li><li><strong>A tooth-coating thickener<\/strong> — glycerin or sorbitol. We use xanthan gum, which gives the paste structure without coating teeth.<\/li><li><strong>Titanium dioxide<\/strong> for the bright-white look. We leave the paste the color of its actual ingredients.<\/li><li><strong>Hydroxyapatite<\/strong> as a marketing-friendly remineralizer. We rely on baking soda neutralizing oral acid and saliva doing what saliva does.<\/li><\/ul><p>Our list is shorter and we name what's missing as plainly as what's present. The wildcrafted myrrh in particular — most natural brands skip it because consistent sourcing is hard to scale.<\/p>",
+            "page": ""
+          }
+        },
+        "faq-1a": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "Why does my toothbrush feel oily?",
+            "row_content": "<p>Coconut oil is the base of this toothpaste, so a light oily feel on the brush is normal. Rinse the brush in warm water after you use it, because coconut oil loosens when it is warm, and run the warm tap for a moment so nothing settles in the sink. If you dislike any oily feel in your mouth, this may not be the toothpaste for you.<\/p>",
+            "page": ""
+          }
+        },
+        "faq-7": {
+          "type": "collapsible_row",
+          "settings": {
+            "heading": "The cap clogs. What should I do?",
+            "row_content": "<p>The gel can dry at the tip between uses. Wipe the tip after you squeeze and close the cap. If it clogs, hold the tip under warm water for a few seconds to loosen it. Shaking the bottle before each use also keeps the gel flowing evenly.<\/p>",
             "page": ""
           }
         },
@@ -464,12 +480,14 @@
       "block_order": [
         "faq-0",
         "faq-1",
+        "faq-1a",
         "faq-2",
         "faq-2a",
         "faq-3",
         "faq-4",
         "faq-5",
-        "faq-6"
+        "faq-6",
+        "faq-7"
       ],
       "settings": {
         "open_first_collapsible_row": false,
