@@ -47,6 +47,8 @@ import {
   carouselShapeProblems, carouselSlideHtml, reviewCardHtml, textPostHtml, RELATABLE_MAX_CHARS, currentProducts,
 } from '../../lib/social-organic.js';
 
+import { interleave, wiredExtraVocClusters, vocContextFiles } from '../../lib/voice-of-customer.js';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CONFIG_PATH = join(ROOT, 'config', 'social-organic.json');
 const ITEMS = join(ROOT, ITEMS_DIR);
@@ -234,7 +236,7 @@ const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
  */
 export async function runOnce({
   apply = false, onlyKind = null, client, config = readConfig(), items = loadItems(ITEMS),
-  reviews = [], products = null, gscRows = [], vocMd = '', competitors = [], facts = '',
+  reviews = [], products = null, gscRows = [], vocMd = '', extraVocMds = [], competitors = [], facts = '',
   render, upload, save, now = Date.now(), log = console.log,
 }) {
   const waiting = backlog(items);
@@ -248,9 +250,12 @@ export async function runOnce({
   const usedTopics = items.map((i) => i.topic).filter(Boolean);
   const usedReviews = new Set(items.map((i) => i.review_id).filter(Boolean));
   const usedTexts = items.filter((i) => itemKind(i) === 'relatable').map((i) => i.headline).filter(Boolean);
-  const topics = topicCandidates({ seeds: config.seeds, gscRows, vocObjections: vocObjections(vocMd), used: usedTopics, competitors });
+  // Skin research plus every other wired product group (toothpaste since 2026-12-28),
+  // taken one from each in turn so the first file cannot crowd out the rest.
+  const vocMds = [vocMd, ...extraVocMds];
+  const topics = topicCandidates({ seeds: config.seeds, gscRows, vocObjections: interleave(vocMds.map(vocObjections)), used: usedTopics, competitors });
   const quotes = quotableReviews(reviews, { usedIds: usedReviews, competitors, products });
-  const phrases = vocPhrases(vocMd);
+  const phrases = interleave(vocMds.map(vocPhrases));
   const day = new Date(now).toISOString().slice(0, 10);
   const made = [];
   const skipped = [];
@@ -378,6 +383,10 @@ async function main() {
   if (!token) console.log('  JUDGEME_API_TOKEN missing: no review cards this run');
   const competitors = JSON.parse(readFileSync(join(ROOT, 'config', 'competitors.json'), 'utf8'));
   const vocMd = existsSync(VOC_PATH) ? readFileSync(VOC_PATH, 'utf8') : '';
+  const extraVocMds = wiredExtraVocClusters()
+    .map((key) => join(ROOT, 'data', 'context', vocContextFiles(key).vocMd))
+    .filter((p) => existsSync(p))
+    .map((p) => readFileSync(p, 'utf8'));
   const { renderLayoutHtml } = await import('../ad-concepts/typeset.js');
   const puppeteer = (await import('puppeteer')).default;
   const browser = await puppeteer.launch({ args: ['--no-sandbox', '--font-render-hinting=none'] });
@@ -387,7 +396,7 @@ async function main() {
   try {
     run = await runOnce({
       apply, onlyKind, config, client: new Anthropic({}),
-      reviews, products: currentProducts(JSON.parse(readFileSync(join(ROOT, 'config', 'press-facts.json'), 'utf8'))), gscRows: loadGscRows(), vocMd, competitors, facts: groundingFacts(ROOT, config.categoryFacts),
+      reviews, products: currentProducts(JSON.parse(readFileSync(join(ROOT, 'config', 'press-facts.json'), 'utf8'))), gscRows: loadGscRows(), vocMd, extraVocMds, competitors, facts: groundingFacts(ROOT, config.categoryFacts),
       render: (html) => renderLayoutHtml({ html, width: W, height: H, browser }),
       upload: async (buffer, name) => {
         const p = join(outDir, name);

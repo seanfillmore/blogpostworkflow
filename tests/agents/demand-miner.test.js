@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   runDemandMiner, classifyStages, realApplyPersonaOverlay,
-  realOverlayPersonasOnly, realSanitizePersonasStep, parseLimitArg, renderRunMetrics,
+  realOverlayPersonasOnly, realSanitizePersonasStep, realLoadExtraPersonas, parseLimitArg, renderRunMetrics,
 } from '../../agents/demand-miner/index.js';
 
 const LEAKS = { leaks: [{ query: 'coconut oil acne', impressions: 900, clicks: 0, position: 12 }] };
@@ -793,4 +793,51 @@ test('renderRunMetrics says "nothing dropped" cleanly when the filter drops noth
   assert.match(body, /Nothing dropped this run\./);
   assert.match(body, /LLM duplicate index collisions: 3/);
   assert.doesNotMatch(body, /Dropped sample/);
+});
+
+// ── personas of the other wired product groups (toothpaste, 2026-12-28) ─────
+
+test('extra personas seed questions under a cluster-prefixed persona id', async () => {
+  const { written, writeArtifacts } = collectWrites();
+  const seeds = [];
+  const result = await runDemandMiner({
+    getSerpResults: async (q) => { seeds.push(q); return { organic: [], serpFeatures: [], paa: [{ question: `Q about ${q}?`, source: 'paa' }], relatedSearches: [] }; },
+    anthropic: { messages: { create: async () => ({ content: [{ type: 'text', text: JSON.stringify({ questions: [1, 2, 3].map((index) => ({ index, stage: 'problem-aware' })) }) }] }) } },
+    readJson: (p) => (p.includes('impression-leaks') ? LEAKS : PERSONAS),
+    loadExtraPersonas: () => [{ id: 'toothpaste:p1', angles: [{ objection_addressed: 'does fluoride free toothpaste work' }] }],
+    writeArtifacts,
+    now: 'x',
+  });
+  assert.equal(result.partial, false);
+  assert.ok(seeds.includes('does fluoride free toothpaste work'));
+  assert.ok(seeds.includes('is it safe for eczema'), 'the skin persona still seeds');
+  const ids = JSON.parse(written.json).questions.map((q) => q.persona_id);
+  assert.ok(ids.includes('toothpaste:p1'));
+  assert.ok(ids.includes('p1'), 'a bare id still means the skin persona');
+});
+
+test('a missing skin persona set is still a partial run when another group supplies personas', async () => {
+  const { writeArtifacts } = collectWrites();
+  const result = await runDemandMiner({
+    getSerpResults: stubSerp,
+    anthropic: stubAnthropic(),
+    readJson: (p) => (p.includes('impression-leaks') ? LEAKS : null),
+    loadExtraPersonas: () => [{ id: 'toothpaste:p1', angles: [{ objection_addressed: 'does fluoride free toothpaste work' }] }],
+    writeArtifacts,
+    now: 'x',
+  });
+  assert.equal(result.partial, true);
+});
+
+test('realLoadExtraPersonas reads only wired groups, prefixes ids and withholds health claims', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dm-extra-'));
+  mkdirSync(join(root, 'data', 'context'), { recursive: true });
+  assert.deepEqual(realLoadExtraPersonas(root), [], 'no files: nothing, no throw');
+  const persona = (name) => ({ id: 'p1', name, summary: 's', evidence_count: 9, emotional_intensity: 5,
+    angles: [{ id: 'p1a1', label: 'l', awareness: 'problem-aware', objection_addressed: 'does it foam', proof: 'p', hook_examples: [], source_quotes: [] }] });
+  writeFileSync(join(root, 'data', 'context', 'personas-toothpaste.json'),
+    JSON.stringify({ personas: [persona('The Label Reader'), { ...persona('Cures gingivitis'), id: 'p2' }] }));
+  writeFileSync(join(root, 'data', 'context', 'personas-deodorant.json'), JSON.stringify({ personas: [persona('Skeptic')] }));
+  const got = realLoadExtraPersonas(root);
+  assert.deepEqual(got.map((p) => p.id), ['toothpaste:p1']);
 });

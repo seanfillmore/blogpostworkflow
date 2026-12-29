@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sliceVocSections, BLOG_VOC_HEADINGS } from '../../lib/voice-of-customer.js';
+import { sliceVocSections, BLOG_VOC_HEADINGS, voiceOfCustomerFor } from '../../lib/voice-of-customer.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = readFileSync(join(ROOT, 'agents', 'blog-post-writer', 'index.js'), 'utf8');
@@ -58,7 +58,7 @@ test('the writer slice drops the disqualifier and provenance sections', () => {
 });
 
 test('blog-post-writer slices the doc rather than injecting the whole file', () => {
-  assert.match(SRC, /import \{ sliceVocSections, BLOG_VOC_HEADINGS, vocForCopy \} from '\.\.\/\.\.\/lib\/voice-of-customer\.js'/);
+  assert.match(SRC, /import \{\s*sliceVocSections, BLOG_VOC_HEADINGS, vocForCopy,[^}]*\} from '\.\.\/\.\.\/lib\/voice-of-customer\.js'/);
   assert.match(SRC, /sliceVocSections\(raw, BLOG_VOC_HEADINGS\)/);
 });
 
@@ -88,10 +88,17 @@ test('the block carries a skin-cluster scope caveat, since the writer also write
   // of its own. Without the caveat a toothpaste post can open by answering a
   // bar-soap price objection — and that pipeline auto-publishes.
   const block = SRC.slice(SRC.indexOf('const vocBlock'), SRC.indexOf('const ingredientList'));
-  assert.match(block, /SCOPE — this research covers the skin cluster ONLY/);
-  assert.match(block, /coconut lotion, body lotion, coconut moisturizer, coconut bar soap, and foaming hand soap/);
-  assert.match(block, /toothpaste, deodorant, lip balm, hair/);
-  assert.match(block, /ignore this whole block/);
+  // The scope line is chosen per post by voiceOfCustomerFor (lib/voice-of-customer.js)
+  // and injected here; a post outside a wired cluster still gets the skin caveat.
+  assert.match(block, /\$\{vocScope\}/);
+  assert.match(SRC, /voiceOfCustomerFor\(keyword, loadVoiceOfCustomer\)/);
+  assert.match(SRC, /founder\.block, brief\.target_keyword\)/, 'the keyword must reach buildSystemPrompt');
+  const skin = voiceOfCustomerFor('best natural deodorant', (k) => `research:${k}`);
+  assert.equal(skin.text, 'research:skin');
+  assert.match(skin.scope, /SCOPE — this research covers the skin cluster ONLY/);
+  assert.match(skin.scope, /coconut lotion, body lotion, coconut moisturizer, coconut bar soap, and foaming hand soap/);
+  assert.match(skin.scope, /toothpaste, deodorant, lip balm, hair/);
+  assert.match(skin.scope, /ignore this whole block/);
   // and it must live inside the non-empty guard, not outside it
   assert.match(block, /const vocBlock = voc \? `/);
   assert.match(block, /` : '';/);
@@ -101,4 +108,24 @@ test('the voice-of-customer block uses the same divider styling as its neighbour
   const block = SRC.slice(SRC.indexOf('const vocBlock'), SRC.indexOf('const ingredientList'));
   const dividers = block.match(/═══════════════════════════════════/g) || [];
   assert.equal(dividers.length, 2, 'heading should be fenced above and below like FORMAT OVERRIDE');
+});
+
+test('a toothpaste post gets the toothpaste research and a toothpaste scope line', () => {
+  const got = voiceOfCustomerFor('fluoride free toothpaste for kids', (k) => `research:${k}`);
+  assert.equal(got.cluster, 'toothpaste');
+  assert.equal(got.text, 'research:toothpaste');
+  assert.match(got.scope, /covers toothpaste ONLY: coconut oil toothpaste/);
+  assert.doesNotMatch(got.scope, /ignore this whole block/);
+});
+
+test('a toothpaste post falls back to the skin block when the toothpaste file is absent', () => {
+  const got = voiceOfCustomerFor('sls free toothpaste', (k) => (k === 'skin' ? 'research:skin' : ''));
+  assert.equal(got.cluster, 'skin');
+  assert.match(got.scope, /ignore this whole block/);
+});
+
+test('deodorant and lip balm posts are not wired yet and keep the skin block', () => {
+  for (const kw of ['natural deodorant that works', 'best lip balm for chapped lips', 'coconut oil lotion']) {
+    assert.equal(voiceOfCustomerFor(kw, (k) => `research:${k}`).text, 'research:skin', kw);
+  }
 });

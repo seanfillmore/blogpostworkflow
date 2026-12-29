@@ -17,6 +17,11 @@ import {
   zigpollOrderInScope,
   sourceMixNote,
   countSources,
+  VOC_WIRED_CLUSTERS,
+  vocClusterForText,
+  wiredVocClusterForText,
+  wiredExtraVocClusters,
+  interleave,
   AWARENESS_LEVELS,
   validateAnalysis,
   findUnsourcedQuotes,
@@ -636,4 +641,36 @@ test('the rendered files say when the evidence is mostly not our own customers',
   // Unchanged default: the skin files keep the heading other agents grep for.
   assert.match(renderVoiceOfCustomerMarkdown(validAnalysis()), /^# Voice of Customer — skin cluster/);
   assert.match(renderPersonasMarkdown(validAnalysis()), /^# Personas — skin cluster/);
+});
+
+// ── which sets agents may read (2026-12-28) ─────────────────────────────────
+
+test('only skin and toothpaste are wired into the writing agents', () => {
+  assert.deepEqual(VOC_WIRED_CLUSTERS, ['skin', 'toothpaste']);
+  assert.deepEqual(wiredExtraVocClusters(), ['toothpaste']);
+  for (const k of VOC_WIRED_CLUSTERS) assert.ok(vocCluster(k));
+});
+
+test('vocClusterForText maps keywords, titles and pdp cluster names onto a persona set', () => {
+  assert.equal(vocClusterForText('fluoride free toothpaste'), 'toothpaste');
+  assert.equal(vocClusterForText('toothpaste'), 'toothpaste');
+  assert.equal(vocClusterForText('Natural Coconut Oil Lip Balm'), 'lip-balm');
+  assert.equal(vocClusterForText('lip_balm'), 'lip-balm');
+  assert.equal(vocClusterForText('bar_soap'), 'skin');
+  assert.equal(vocClusterForText('coconut lotion'), 'skin');
+  assert.equal(vocClusterForText('natural deodorant'), 'deodorant');
+  assert.equal(vocClusterForText('best shampoo'), null);
+  assert.equal(vocClusterForText(''), null);
+});
+
+test('wiredVocClusterForText answers only for a wired set other than skin', () => {
+  assert.equal(wiredVocClusterForText('sls free toothpaste'), 'toothpaste');
+  assert.equal(wiredVocClusterForText('coconut lotion'), null, 'skin keeps its existing path');
+  assert.equal(wiredVocClusterForText('natural deodorant'), null, 'on file, not wired');
+  assert.equal(wiredVocClusterForText('lip_balm'), null, 'on file, not wired');
+});
+
+test('interleave takes one from each list in turn', () => {
+  assert.deepEqual(interleave([['a1', 'a2', 'a3'], ['b1'], []]), ['a1', 'b1', 'a2', 'a3']);
+  assert.deepEqual(interleave([]), []);
 });

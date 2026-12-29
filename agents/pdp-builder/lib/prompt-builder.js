@@ -1,4 +1,5 @@
 import { LENGTH_LIMITS, SHOP_NAME as SHOP } from '../../../lib/seo-copy-length.js';
+import { wiredVocClusterForText, vocCluster } from '../../../lib/voice-of-customer.js';
 const TITLE_MAX = LENGTH_LIMITS.title.max;
 
 // agents/pdp-builder/lib/prompt-builder.js
@@ -50,7 +51,27 @@ function relevantIngredientStories(ingredientStories, clusterSpec) {
  * not copy. Verbatim reproduction of a complaint about our own product on a PDP
  * would be worse than not having the research at all.
  */
-function voiceOfCustomerSection(foundation) {
+function voiceOfCustomerSection(foundation, clusterName = '') {
+  // A page in a wired product group (toothpaste) gets that group's own research.
+  // Bundles pass no cluster and keep the skin block and its disregard note.
+  const key = wiredVocClusterForText(clusterName);
+  const own = key ? String(foundation?.voiceOfCustomerByCluster?.[key] || '').trim() : '';
+  if (own) {
+    const c = vocCluster(key);
+    return [
+      `# Voice of customer (INTERNAL RESEARCH — not copy)`,
+      `Scope: this research covers ${c.label} ONLY (${c.products}), which is the page you`,
+      `are writing. An objection does not transfer across categories.`,
+      `Real objections, phrases and triggers mined from our reviews and outside discussion.`,
+      `Much of it is outside discussion about the category, not our own customers: never`,
+      `write "our customers say" on the strength of it.`,
+      `Use it to decide which hesitation this page must answer and which proof to lead with.`,
+      `Never quote it verbatim on the page, and never restate a complaint about our own`,
+      `products as fact — answer the underlying worry instead.`,
+      own,
+      ``,
+    ];
+  }
   const voc = String(foundation?.voiceOfCustomer || '').trim();
   if (!voc) return [];
   return [
@@ -100,7 +121,7 @@ export function buildClusterSystemPrompt({ foundation, clusterName }) {
     `# Cluster product spec (every ingredient claim must come from this list)`,
     JSON.stringify(clusterSpec, null, 2),
     ``,
-    ...voiceOfCustomerSection(foundation),
+    ...voiceOfCustomerSection(foundation, clusterName),
     `# Your task`,
     `Generate the content for the ${clusterName} cluster's product-page template.`,
     `Output a single JSON object with these keys:`,
@@ -276,7 +297,7 @@ export function buildProductSystemPrompt({ foundation, clusterName, product }) {
     `Title:  ${product.title || ''}`,
     `Cluster spec: ${JSON.stringify(clusterSpec, null, 2)}`,
     ``,
-    ...voiceOfCustomerSection(foundation),
+    ...voiceOfCustomerSection(foundation, clusterName),
     `# Your task`,
     `Generate per-SKU content for this product's PDP. Output JSON with keys:`,
     `  seoTitle:           string, STRICTLY 50-${TITLE_MAX} characters INCLUSIVE — count carefully. Format: "[Variant/Type] [Product] | [Differentiator] | ${SHOP}"`,

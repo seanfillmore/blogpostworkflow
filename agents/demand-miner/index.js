@@ -43,7 +43,9 @@ import Anthropic from '../../lib/anthropic.js';
 import { getSerpResults } from '../../lib/dataforseo.js';
 import { withSerpRetry } from '../../lib/serp-retry.js';
 import { notify as realNotify } from '../../lib/notify.js';
-import { AWARENESS_LEVELS, sanitizePersonas, formatPersonaDrops } from '../../lib/voice-of-customer.js';
+import {
+  AWARENESS_LEVELS, sanitizePersonas, formatPersonaDrops, wiredExtraVocClusters, vocContextFiles,
+} from '../../lib/voice-of-customer.js';
 import { overlayPersonas } from '../../lib/operator-angles.js';
 import {
   SEED_CAP,
@@ -65,9 +67,9 @@ const REPORT_DIR = join('data', 'reports', 'demand-miner');
 // hardcoded — a single `cluster: "skin"` string used to stand in for this and went
 // stale the moment SKIN_LEAK_CLUSTERS grew past lotion+soap (see its docstring).
 // IMPORTANT ASYMMETRY: this only bounds GSC-LEAK-origin seeds (filterLeaksToSkinCluster
-// below). Persona-objection seeds are scoped separately and more narrowly — always
-// lotion+soap, via voice-of-customer's SKIN_CLUSTER_HANDLES — because personas.json
-// is voice-of-customer's lotion+soap research, unaffected by this list. A run can
+// below). Persona-objection seeds are scoped separately and more narrowly — lotion+soap
+// from personas.json, plus the other WIRED persona sets (toothpaste since 2026-12-28,
+// see realLoadExtraPersonas) — and are unaffected by this list. A run can
 // therefore legitimately contain seed_origin: "gsc_leak" questions about deodorant or
 // lip balm alongside seed_origin: "persona_objection" questions that never do. Both
 // artifacts (JSON `clusters` and the markdown header) carry a note pointing a reader at
@@ -327,6 +329,7 @@ export async function runDemandMiner({
   getSerpResults, anthropic, readJson, writeArtifacts, now, notify = realNotify,
   applyPersonaOverlay = (personasData) => personasData,
   sanitizePersonasStep = (personasData) => personasData,
+  loadExtraPersonas = () => [],
   limit,
 }) {
   const leaksFeed = readJson('data/reports/gsc-query-miner/impression-leaks.json');
@@ -403,10 +406,24 @@ export async function runDemandMiner({
     total: leaksIn,
   } = filterLeaksToSkinClusterDetailed(leaksFeed?.leaks ?? null);
 
-  const { seeds: derivedSeeds, partial: seedPartial } = deriveSeeds({
+  // The skin personas, then the personas of every other wired product group
+  // (toothpaste since 2026-12-28; see VOC_WIRED_CLUSTERS). deriveSeeds round-robins
+  // across all of them, so the extra groups share the persona half of the budget
+  // and do not enlarge it. A missing skin set is still a partial run even when an
+  // extra group supplies personas, because deriveSeeds would otherwise see "some
+  // personas" and call the run whole.
+  const skinPersonas = personasFile?.personas ?? personasFile ?? null;
+  const skinMissing = !Array.isArray(skinPersonas) || skinPersonas.length === 0;
+  const extraPersonas = loadExtraPersonas() || [];
+  const allPersonas = skinMissing && extraPersonas.length === 0
+    ? skinPersonas
+    : [...(skinMissing ? [] : skinPersonas), ...extraPersonas];
+
+  const { seeds: derivedSeeds, partial: derivedPartial } = deriveSeeds({
     leaks: leaksAfterFilter,
-    personas: personasFile?.personas ?? personasFile ?? null,
+    personas: allPersonas,
   });
+  const seedPartial = derivedPartial || skinMissing;
   const seeds = (typeof limit === 'number' && limit > 0)
     ? derivedSeeds.slice(0, Math.min(limit, SEED_CAP))
     : derivedSeeds;
@@ -569,6 +586,28 @@ export function realSanitizePersonasStep(personasData) {
 }
 
 /**
+ * Personas of the wired product groups other than skin, sanitized the same way.
+ *
+ * Their ids are prefixed with the cluster key (`toothpaste:p1`) because every
+ * persona file numbers from p1, and a bare `p1` in demand-questions.json means
+ * the SKIN persona. No operator-angles overlay: that file is keyed to skin ids.
+ * A missing or unreadable file contributes nothing and is not a failure.
+ */
+export function realLoadExtraPersonas(root = ROOT) {
+  const out = [];
+  for (const key of wiredExtraVocClusters()) {
+    const data = realReadJson(join(CONTEXT_DIR, vocContextFiles(key).personasJson), root);
+    const { personas: safe, drops } = sanitizePersonas(data?.personas || []);
+    if (drops.length) {
+      console.warn(`  demand-miner: withheld ${drops.length} health-claim violation(s) from ${key} persona seeds:`);
+      console.warn(formatPersonaDrops(drops));
+    }
+    out.push(...safe.map((p) => ({ ...p, id: `${key}:${p.id}` })));
+  }
+  return out;
+}
+
+/**
  * Composes the two steps above, in order. Kept for direct callers/tests that want
  * the combined overlay-then-sanitize behavior in one call. runDemandMiner's own
  * real wiring does NOT use this — see the docstring above for why it wires the two
@@ -688,6 +727,7 @@ async function main() {
       writeArtifacts: (files) => realWriteArtifacts(files),
       applyPersonaOverlay: (personasData) => realOverlayPersonasOnly(personasData),
       sanitizePersonasStep: (personasData) => realSanitizePersonasStep(personasData),
+      loadExtraPersonas: () => realLoadExtraPersonas(),
       limit,
       now: new Date().toISOString(),
     });

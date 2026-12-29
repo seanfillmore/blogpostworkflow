@@ -11,7 +11,8 @@
  * Scope: one persona set per product group in VOC_CLUSTERS (lib/voice-of-customer.js):
  * skin, deodorant, toothpaste, lip-balm. Skin writes the three files above, which
  * five agents read. The others write the same three with the cluster key as a
- * suffix (personas-deodorant.json ...), which no agent reads yet.
+ * suffix (personas-deodorant.json ...). Which of those agents read is
+ * VOC_WIRED_CLUSTERS in lib/voice-of-customer.js (toothpaste, since 2026-12-28).
  * Zigpoll records carry a product TITLE and no handle, so they are scoped by
  * their order through each cluster's zigpollClusters instead — see lib/zigpoll.js.
  *
