@@ -133,3 +133,28 @@ test('buildProductSystemPrompt: contributes nothing at all when voiceOfCustomer 
   assert.equal(withEmpty, withMissing);
   assert.ok(!withEmpty.includes('# Voice of customer'));
 });
+
+// ── a wired product group gets its own research (toothpaste, 2026-12-28) ────
+const TOOTHPASTE_VOC = '## Objections\n\n- **Runny** — 6 mentions. > "It drips off the brush."';
+
+test('a toothpaste page gets the toothpaste research, not the skin block', () => {
+  const f = { ...foundation, voiceOfCustomer: VOC_MD, voiceOfCustomerByCluster: { toothpaste: TOOTHPASTE_VOC } };
+  for (const prompt of [
+    buildClusterSystemPrompt({ foundation: f, clusterName: 'toothpaste' }),
+    buildProductSystemPrompt({ foundation: f, clusterName: 'toothpaste', product: { handle: 'coconut-oil-toothpaste', title: 'Coconut Oil Toothpaste' } }),
+  ]) {
+    assert.match(prompt, /It drips off the brush\./);
+    assert.doesNotMatch(prompt, /It takes forever to absorb\./);
+    assert.match(prompt, /Scope: this research covers toothpaste ONLY/);
+    assert.match(prompt, /never\s+write "our customers say"/);
+    assert.doesNotMatch(prompt, /disregard this section entirely/);
+  }
+});
+
+test('a page outside the wired groups still gets the skin block and its disregard note', () => {
+  const f = { ...foundation, voiceOfCustomer: VOC_MD, voiceOfCustomerByCluster: { toothpaste: TOOTHPASTE_VOC } };
+  const prompt = buildClusterSystemPrompt({ foundation: f, clusterName: 'deodorant' });
+  assert.match(prompt, /It takes forever to absorb\./);
+  assert.doesNotMatch(prompt, /It drips off the brush\./);
+  assert.match(prompt, /disregard this section entirely/);
+});

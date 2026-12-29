@@ -60,3 +60,26 @@ test('loadFoundation: throws when ingredient-stories.json is malformed JSON', ()
 
   rmSync(tmp, { recursive: true, force: true });
 });
+
+test('loadFoundation: reads the research of each wired product group, gated, when its file exists', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'pdp-foundation-voc-'));
+  mkdirSync(join(tmp, 'data', 'brand'), { recursive: true });
+  mkdirSync(join(tmp, 'data', 'context'), { recursive: true });
+  mkdirSync(join(tmp, 'config'), { recursive: true });
+  for (const f of ['voice-and-pov.md', 'cluster-povs.md', 'comparison-framework.md', 'founder-narrative.md']) {
+    writeFileSync(join(tmp, 'data', 'brand', f), 'stub');
+  }
+  writeFileSync(join(tmp, 'data', 'brand', 'ingredient-stories.json'), '{}');
+  copyFileSync(join(REPO_ROOT, 'config', 'ingredients.json'), join(tmp, 'config', 'ingredients.json'));
+
+  assert.deepEqual(loadFoundation({ root: tmp }).voiceOfCustomerByCluster, {}, 'absent file: not in the map, no throw');
+
+  writeFileSync(join(tmp, 'data', 'context', 'voice-of-customer-toothpaste.md'),
+    '## Objections\n\n- **Runny** — 6 mentions. > "It drips off the brush."\n- **Cured my gingivitis** — 1 mention. > "x"\n');
+  writeFileSync(join(tmp, 'data', 'context', 'voice-of-customer-deodorant.md'), '## Objections\n\n- **Rash** — 3 mentions. > "y"\n');
+  const byCluster = loadFoundation({ root: tmp }).voiceOfCustomerByCluster;
+  assert.deepEqual(Object.keys(byCluster), ['toothpaste'], 'deodorant is on file but not wired');
+  assert.match(byCluster.toothpaste, /It drips off the brush/);
+  assert.doesNotMatch(byCluster.toothpaste, /gingivitis/, 'the health-claims gate applies');
+  rmSync(tmp, { recursive: true, force: true });
+});

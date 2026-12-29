@@ -98,3 +98,17 @@ test('runOnce: a new draft never reuses an existing item id (a same-day rerun on
   assert.notEqual(saved[0].id, saved[1].id);
   assert.match(saved[1].id, /-1804-1-amanda-k-2$/);
 });
+
+test('runOnce: objections from another wired product group become carousel topics in turn', async () => {
+  const seen = [];
+  const skin = '## Objections\n\n- **Lotion feels greasy** — 3 mentions. > "x"\n- **Soap is pricey** — 2 mentions. > "y"\n';
+  const toothpaste = '## Objections\n\n- **Toothpaste is runny** — 6 mentions. > "z"\n';
+  const c = client();
+  const create = c.messages.create;
+  c.messages.create = async (req) => { seen.push(JSON.stringify(req)); return create(req); };
+  await runOnce({ apply: false, onlyKind: 'carousel', client: c, config: { ...CONFIG, seeds: [] }, items: [], facts: FACTS, vocMd: skin, extraVocMds: [toothpaste], ...deps([]), log: () => {} });
+  const all = seen.join(' ');
+  assert.ok(all.includes('Toothpaste is runny'), 'the toothpaste objection is offered');
+  assert.ok(all.indexOf('Lotion feels greasy') < all.indexOf('Toothpaste is runny'));
+  assert.ok(all.indexOf('Toothpaste is runny') < all.indexOf('Soap is pricey'), 'taken in turn, not appended');
+});

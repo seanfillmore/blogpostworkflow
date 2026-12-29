@@ -1,6 +1,6 @@
 // agents/pdp-builder/lib/load-foundation.js
 import { readFileSync, existsSync } from 'node:fs';
-import { vocForCopy } from '../../../lib/voice-of-customer.js';
+import { vocForCopy, wiredExtraVocClusters, vocContextFiles } from '../../../lib/voice-of-customer.js';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,6 +69,16 @@ export function loadFoundation({ root = DEFAULT_ROOT } = {}) {
     // through the health-claims gate on the way out. The file on disk keeps its
     // research intact; what reaches a copy model does not name conditions.
     out[file.key] = file.key === 'voiceOfCustomer' ? vocForCopy(raw) : raw;
+  }
+
+  // The research for each wired product group other than skin (toothpaste since
+  // 2026-12-28), keyed by cluster. Same gate, same never-throw rule; a group
+  // whose file is absent is simply not in the map.
+  out.voiceOfCustomerByCluster = {};
+  for (const key of wiredExtraVocClusters()) {
+    const path = join(root, 'data', 'context', vocContextFiles(key).vocMd);
+    const text = existsSync(path) ? vocForCopy(readFileSync(path, 'utf8')).trim() : '';
+    if (text) out.voiceOfCustomerByCluster[key] = text;
   }
   return out;
 }

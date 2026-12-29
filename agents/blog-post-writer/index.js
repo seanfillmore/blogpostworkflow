@@ -27,7 +27,9 @@ import { assertHtmlComplete } from '../../lib/html-output-guards.js';
 import { getContentPath, getMetaPath, getImagePath, ensurePostDir, listAllSlugs, POSTS_DIR, ROOT, replacePostMeta, requirePostMeta, writePostMeta } from '../../lib/posts.js';
 import { founderNotesFor } from '../../lib/founder-notes-store.js';
 import { composeAuthoredMeta } from '../../lib/post-meta-reconcile.js';
-import { sliceVocSections, BLOG_VOC_HEADINGS, vocForCopy } from '../../lib/voice-of-customer.js';
+import {
+  sliceVocSections, BLOG_VOC_HEADINGS, vocForCopy, voiceOfCustomerFor, vocContextFiles,
+} from '../../lib/voice-of-customer.js';
 import { classifySearchIntent } from '../../lib/search-intent.js';
 import { LLM_MODELS } from '../../config/llm-models.js';
 
@@ -92,9 +94,9 @@ function loadAgentFeedback(agentName) {
  * "Source notes" — neither belongs in a post that flows calendar-runner →
  * editor → publisher with no human in the loop.
  */
-function loadVoiceOfCustomer() {
+function loadVoiceOfCustomer(clusterKey = 'skin') {
   try {
-    const raw = readFileSync(join(ROOT, 'data', 'context', 'voice-of-customer.md'), 'utf8');
+    const raw = readFileSync(join(ROOT, 'data', 'context', vocContextFiles(clusterKey).vocMd), 'utf8');
     // vocForCopy before the text reaches an LLM that writes live storefront copy
     // for a COSMETIC. The research sections legitimately name conditions
     // ("CeraVe is the default recommendation for eczema") and that intel is kept
@@ -229,7 +231,7 @@ const POST_TYPE_LABELS = {
   supply: 'SUPPLY / MAKER-SOURCING',
 };
 
-function buildSystemPrompt(productIngredients, postType, contentDepth, format, founderBlock = '') {
+function buildSystemPrompt(productIngredients, postType, contentDepth, format, founderBlock = '', keyword = '') {
   if (!POST_TYPE_LABELS[postType]) {
     throw new Error(`buildSystemPrompt: unhandled post type "${postType}" — add it to POST_TYPE_LABELS and give it explicit CTA rules; do not let it fall through to the product branch`);
   }
@@ -264,13 +266,13 @@ FORMAT OVERRIDE (${format}) — this changes the shape of the "CONTENT SECTIONS"
 ═══════════════════════════════════
 ${fmtBody}` : '';
   const feedback = loadAgentFeedback('blog-post-writer');
-  const voc = loadVoiceOfCustomer();
+  const { text: voc, scope: vocScope } = voiceOfCustomerFor(keyword, loadVoiceOfCustomer);
   const vocBlock = voc ? `
 
 ═══════════════════════════════════
 VOICE OF CUSTOMER (internal research — NOT source material to quote)
 ═══════════════════════════════════
-SCOPE — this research covers the skin cluster ONLY: coconut lotion, body lotion, coconut moisturizer, coconut bar soap, and foaming hand soap. If this post is about anything else (toothpaste, deodorant, lip balm, hair), ignore this whole block. An objection never transfers across categories — a bar-soap price complaint has nothing to say about toothpaste.
+${vocScope}
 Real objections, phrases and triggers mined from reviews and outside discussion. Where the post IS about the products above, use them only to anticipate the hesitation the reader already has, so the post answers it instead of ignoring it.
 - Never quote, paraphrase closely, or reproduce any line below in the post.
 - Never restate a complaint about our own products as fact — these are individual opinions, not findings.
@@ -619,7 +621,7 @@ async function writePost(briefPath) {
       const stream = client.messages.stream({
         model: LLM_MODELS.standard,
         max_tokens: 8000,
-        system: buildSystemPrompt(productIngredients, detectPostType(brief), brief.content_depth || null, brief.content_type || 'guide', founder.block),
+        system: buildSystemPrompt(productIngredients, detectPostType(brief), brief.content_depth || null, brief.content_type || 'guide', founder.block, brief.target_keyword),
         messages: [{ role: 'user', content: buildUserPrompt(brief, sitemapCtx, blogPosts) }],
       }, { signal: dl.signal });
 
