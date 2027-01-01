@@ -373,6 +373,8 @@ As a beginner, work levers 1–3 — charge more, sell more today, get them to b
 
 ## Run two or three of your best offer names in the ad campaign, quickly note the winner, then treat it as the control to test new names against.
 
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** Name performance is unpredictable, so head-to-head testing rather than reasoning identifies the winner, and holding a control prevents you from replacing a proven name with a worse one.
 
 **Evidence offered:** Assertion, plus the admission 'I honestly have no idea why some names win and others do not.'
@@ -402,8 +404,6 @@ As a beginner, work levers 1–3 — charge more, sell more today, get them to b
 *Source: Sweat Equity — "Watch Me Build a $100M Brand Right In Front of Your Eyes" (-6cJW2ktAH4)*
 
 ## Run the entry product at full price with no offer first, and layer an acquisition offer only when the best product's no-offer return is too weak — the source's trigger is around 2–2.5x ROAS; if full price already returns strongly (their example: 4.5x), skip the offer entirely.
-**Stage:** offer-aov — parked until the offer-aov phase opens.
-
 **Why it works:** A discount spends margin. If the product converts profitably at full price, an offer only gives margin away; offers are the lever for when the no-offer baseline is too weak on volume or CPA. Running the baseline first is what turns the offer into a deliberate response to a measured shortfall rather than a default — the paid-traffic form of the anti-discount framing rule above.
 
 **Evidence offered:** Anecdote: their own t-shirt brand reached 4.5 ROAS on day five at $100/day with zero offer. The 2–2.5x trigger is assertion only.
@@ -413,8 +413,6 @@ As a beginner, work levers 1–3 — charge more, sell more today, get them to b
 *Source: Ecommerce Alley — "How We’d Scale to $100K/Month If We Started Over Today" (h2O0i1eHbkk)*
 
 ## Default the email-capture popup to 15% off rather than 10%, and treat the popup offer as a foundation setting worth getting right early.
-**Stage:** offer-aov — parked until the offer-aov phase opens.
-
 **Why it works:** A 10% incentive is too small to move a first-time visitor to hand over an email and then buy; 15% clears the 'worth acting on' threshold and produces far more downstream revenue through the welcome flow. Because every captured subscriber passes through it, one change to the popup offer compounds across the whole list.
 
 **Evidence offered:** The creator's own test: about 3x more revenue from 15% than from 10%, with no sample size, margin or timeframe given. A separate anecdote: one consulting client added $5,000 in one day from an unnamed popup tweak.
@@ -424,8 +422,6 @@ As a beginner, work levers 1–3 — charge more, sell more today, get them to b
 *Source: Ecommerce Alley — "How We’d Scale to $100K/Month If We Started Over Today" (h2O0i1eHbkk)*
 
 ## Set the free-shipping threshold so the buyer has to add about three average-priced items to reach it (the 'rule of three'), and test shipping cost first when add-to-cart is not turning into initiated checkout.
-**Stage:** offer-aov — parked until the offer-aov phase opens.
-
 **Why it works:** Amazon has trained shoppers to expect free shipping, so a shipping charge revealed at checkout kills initiated checkouts. A threshold placed a multi-item basket above the typical single-item price turns that expectation into a reason to add units, lifting AOV instead of giving shipping away on one-item orders.
 
 **Evidence offered:** Assertion only, presented as a standing rule the agency applies (example: $75 when the average item is $30).

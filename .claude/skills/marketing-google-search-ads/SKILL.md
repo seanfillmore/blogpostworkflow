@@ -7,8 +7,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 
 ## Classify every search keyword into one of four intent types (branded, transactional, comparison, informational) and launch branded plus transactional first, adding comparison and informational only once dedicated landing pages exist and spend is scaling.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Intent sets the match type, copy, landing page and bid. Branded and transactional searchers are ready to buy and convert on a standard PDP or collection page. Comparison and informational searchers are still researching, have cheaper CPCs and more volume, but bounce off a page that only asks them to buy.
 
 **Evidence offered:** Agency client screenshots: $118K search prospecting spend at 2.36 ROAS over 60 days; claims of 'six figures/month at 3x ROAS' on comparison traffic.
@@ -29,8 +27,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 
 ## Assign match types by keyword shape: exact for specific long-tail terms (~1–2K+ searches), phrase where the core term must be present, and broad only on 3–5+ word terms, never on branded terms, and only after conversion data and a strong negative list exist.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Broad match on short or branded terms sprays budget across loosely related queries and cannibalizes cheap brand traffic. Smart bidding needs conversion data to make broad match's expansion profitable.
 
 **Evidence offered:** Assertion only.
@@ -40,8 +36,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 *Source: Jackson Blackledge (@blvckledge) — "How ecom brands are making 7 figs/mo with Google Search Ads (Full Guide)" (social post)*
 
 ## Keep branded and non-branded search in separate campaigns. Add a brand negative list to every prospecting campaign (brand name, misspellings, brand + product, domain, known product-line names), and check weekly for brand terms leaking into prospecting and non-brand terms leaking into branded.
-
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Branded clicks convert cheaply and inflate a prospecting campaign's ROAS. That hides whether non-brand acquisition actually works and lets smart bidding chase easy brand traffic instead of new customers.
 
@@ -53,8 +47,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 
 ## Build ad groups so every keyword shares the same category and intent and the group has enough combined volume to produce readable data. Split product categories into their own campaigns only once each gets ~2–3 conversions per day.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Shared intent lets one headline set and one landing page fit every query in the group. Pooling low-volume terms accumulates enough data to optimize. A per-category campaign split below ~2–3 conversions per day starves each campaign.
 
 **Evidence offered:** Example: 'best creatine powder' and 'how does creatine work' must not share an ad group.
@@ -64,8 +56,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 *Source: Jackson Blackledge (@blvckledge) — "How ecom brands are making 7 figs/mo with Google Search Ads (Full Guide)" (social post)*
 
 ## Fill every available responsive-search-ad headline and description slot. Make sure the set contains USPs, the main keyword, the current offer, social proof and a clear CTA. Echo the exact query in headlines (written or via dynamic keyword insertion), and switch to education or credibility angles for comparison and informational ad groups.
-
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** The ad's job is to confirm the searcher found exactly what they typed. A mismatched headline loses the click before it happens. Research-stage searchers ignore transactional copy.
 
@@ -77,8 +67,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 
 ## Load search ads with assets: business name and logo, 8–12 sitelinks, 10–12 callouts and structured snippets. Add image assets (critical on mobile), price assets to pre-qualify, and promotion assets when an offer is live, so the ad shows price, stock, rating, free delivery and returns.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Assets take up more of the results page and push competitors down. Each visible element is a reason for the right buyer to click and a reason for the wrong one not to, and showing the price filters out wasted clicks.
 
 **Evidence offered:** Annotated CurrentBody LED mask ad showing headline match, price, stock, 4.6 stars, 2,760 reviews, free delivery, 30-day returns.
@@ -88,8 +76,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 *Source: Jackson Blackledge (@blvckledge) — "How ecom brands are making 7 figs/mo with Google Search Ads (Full Guide)" (social post)*
 
 ## Bid on branded search with manual CPC, setting exact-match max CPC 5–10% above the keyword's average and phrase-match 5–10% above the exact bids, rather than Target ROAS.
-
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Automated strategies bid aggressively toward likely converters, and branded searchers all look like likely converters. As a result, tROAS can pay 5–10x more than needed for clicks you would mostly win cheaply anyway.
 
@@ -101,8 +87,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 
 ## Ladder prospecting bid strategy by conversion count. Use Maximize Clicks with a max-CPC cap under 15 conversions in 30 days, Target ROAS from 15+, or Target CPA from 30+. Set the first target 20% looser than the profitable target, then tighten gradually.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Smart bidding cannot model conversions it has not seen. A capped click strategy buys data cheaply until the threshold, and a loosened initial target gives the algorithm room to learn before it is squeezed.
 
 **Evidence offered:** Assertion only.
@@ -112,8 +96,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 *Source: Jackson Blackledge (@blvckledge) — "How ecom brands are making 7 figs/mo with Google Search Ads (Full Guide)" (social post)*
 
 ## Build landing pages specifically around the keyword's intent, with the query in the headline and copy, matching visuals and awareness level, because tight keyword→ad→page match raises Quality Score and cuts CPC as well as lifting conversion rate.
-
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Google prices the auction partly on landing-page relevance through Quality Score. A page that mirrors the query earns a higher score, which means a lower CPC at the same position, and that changes how much spend is profitable.
 
@@ -133,8 +115,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 - Competitor → comparison or us-vs-them page.
 - Head-to-head → us-vs-them page.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** Research-stage visitors need education and comparison before a buy box. Pointing them at a spec-heavy PDP is why brands fail to scale past branded and transactional. Validating on the PDP first avoids building pages for demand that is not there.
 
 **Evidence offered:** Collage of example pages (Monos vs Samsonite, listicles, advertorials); claimed lower CPCs from comparison pages in supplements and beauty.
@@ -144,8 +124,6 @@ description: Use when planning, structuring or auditing a Google Search (text ad
 *Source: Jackson Blackledge (@blvckledge) — "How ecom brands are making 7 figs/mo with Google Search Ads (Full Guide)" (social post)*
 
 ## Read a low Quality Score as an alignment problem between keyword, ad and landing page. Flag ad groups with low CTR, high CPC or low conversion rate and diagnose which of those three links is broken before changing anything.
-
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Each metric points at a different link. Low CTR points at the keyword-to-ad link, high CPC with low QS points at relevance, and low CVR points at the page. Diagnosing the link avoids rewriting the wrong asset.
 

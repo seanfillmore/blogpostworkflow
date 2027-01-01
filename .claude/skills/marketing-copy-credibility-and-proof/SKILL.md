@@ -186,8 +186,6 @@ description: Use when a claim is true but is not being believed — replacing ge
 *Source: Exposure Ninja — "COMPLETE Revenue-increasing Conversion Rate Optimisation (CRO) Course" (rfdkMStaBW0)*
 
 ## Scale into credibility: prove a message cheaply in a low-credibility format first, then re-run only the proven winner through a more credible messenger — a more authoritative voice in the same format, or placement on real podcasts.
-**Stage:** team — parked until the team phase opens.
-
 **Why it works:** Cheap tests de-risk the message itself. Credibility costs money, so it should be added to a message already known to convert rather than spent on untested ones — the authority multiplies a proven message instead of propping up a weak one.
 
 **Evidence offered:** Ultra moved from fake podcast ads to real podcast ads and more credible voices. Assertion only.

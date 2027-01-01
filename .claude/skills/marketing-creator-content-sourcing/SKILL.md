@@ -33,6 +33,8 @@ Practitioner judgment, no view or conversion data.
 
 ## Use your own customers as creators — they will often do it in exchange for product alone, and the result is either your best-performing ad or a flop, because VIP customers frequently cannot show up on camera.
 
+**Stage:** team — parked until the team phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** A real customer carries credibility no hired creator can fake. The only cost is product, and the only risk is delivery quality, which you can screen before using the footage.
 
 **Evidence offered:** Assertion, with an explicit caveat that she is nervous recommending it because outcomes are bimodal. She reports seeing it work and seeing customers accept product as the only compensation. No figures.
@@ -204,6 +206,8 @@ The additive part is narrow: motion and stability defects, plus the rule that a 
 *Source: Rich Schefren — "The Entrepreneurial Emergency" (special report, part 4 of 6)*
 
 ## Track which specific video editors and which specific creators produced past winners, and route new scripts to those named people rather than rotating through whoever is available.
+**Stage:** team — parked until the team phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** Execution quality is not evenly distributed across vendors. The same script routed through a strong editor or a strong on-camera creator produces a materially different asset. The person doing the execution is a variable you can select rather than a constant, so tracking who produced past winners and re-assigning them raises the hit rate without changing the script at all.
 
 **Evidence offered:** Assertion only, stated as advice to agency-side strategists ('fight to have those video editors be the ones'). No hit-rate comparison between vendors and no named example.
@@ -239,6 +243,8 @@ This changes how the brief-depth rule above is applied, rather than contradictin
 *Source: Dara Denney — "How I Source, Brief & Manage Creators (My Exact System)" (_VtpfVeB2Kc)*
 
 ## Run creator relationships yourself as the founder — do not hand creator negotiation and management to AI agents — and plan for missed briefs, late delivery and revision friction as the normal case.
+**Stage:** team — parked until the team phase opens. Recorded now so it is not re-derived later.
+
 **Why it works:** Creators rarely follow a brief from a message alone, are often late, and resist revisions. Those failure points need human judgement and a relationship to resolve, so automation breaks exactly where the work is.
 
 **Evidence offered:** Claimed experience across ~115,000 creators at Nibble. Assertion, no comparison against agent-managed outreach.

@@ -85,8 +85,6 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 
 ## Graduate a test winner into a separate validation campaign budgeted at 2x target CPA per day ($50/day minimum), and require validation to run profitable before the asset is allowed anywhere near production budget.
 
-**Stage:** traffic — parked until the traffic phase opens.
-
 **Why it works:** A test result built on a few dollars per ad is too shallow to trust — a couple of early conversions at that depth can be noise. Spending roughly two acquisitions' worth per day shows whether the asset 'has legs' when it has to deliver at depth rather than on its luckiest impressions. The profitability requirement is the gate: it stops an unproven asset from absorbing production budget on the strength of a good first week.
 
 **Evidence offered:** One example client running two $50/day validation campaigns at a $12 CPA and 4.5 ROAS. Single account, no cohort data, no comparison against promoting straight from test.
@@ -96,8 +94,6 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 *Source: Ecommerce Alley — "How We’d Scale to $100K/Month If We Started Over Today" (h2O0i1eHbkk)*
 
 ## When an asset underperforms in validation, send it back to the testing tier — never promote it into production on the hope that more spend will fix it.
-
-**Stage:** traffic — parked until the traffic phase opens.
 
 **Why it works:** More budget amplifies whatever the asset already is; it does not repair an unproven product, offer or message. Retesting at test-tier spend is cheaper than discovering the same weakness at production spend, and it keeps the failure correctly diagnosed — as an asset problem — instead of being misread as a campaign-structure or audience problem once it is buried inside a large budget.
 
@@ -109,7 +105,7 @@ Highest volume (rather than a cost or ROAS cap) lets the algorithm spend the bud
 
 ## Size the production campaign at a minimum of 10x target CPA per day — roughly a $250/day floor — so it buys ~70 conversions a week, clear of the ~50 Meta needs to exit learning.
 
-**Stage:** traffic — parked until the traffic phase opens.
+**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
 
 **Why it works:** Meta wants about 50 conversions in a 7-day window to optimise. A budget that funds ten target-CPA conversions a day yields about 70 a week, which clears learning-phase exit with margin rather than hovering at the threshold. Accounts that jump an unproven ad straight to $200–2,000/day 'crash and burn' because they skipped the test and validation tiers that would have told them whether the asset could carry that spend.
 

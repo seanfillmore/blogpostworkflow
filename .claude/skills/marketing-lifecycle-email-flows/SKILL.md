@@ -35,8 +35,6 @@ Two cautions. **The 30% figure will not hold at this volume** — treat it as a 
 
 ## Run a browse-abandonment flow, separate from cart abandonment, that fires when a known subscriber views a product without adding it to cart — and make each email name the viewed SKU and answer its main objection, not discount it.
 
-**Stage:** cro — parked until the cro phase opens.
-
 **Why it works:** The ESP already knows which identified subscriber viewed which product — typically someone who clicked through from a campaign email. A product-specific follow-up catches that interest a step earlier in the funnel than cart abandonment does, before the shopper has declared intent by adding to cart.
 
 **Evidence offered:** Assertion only.

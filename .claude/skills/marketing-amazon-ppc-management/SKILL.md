@@ -253,8 +253,6 @@ description: Use when running, pruning or restructuring Amazon Sponsored Product
 
 ## Connect your Amazon Seller Central and Ads data to an LLM through an MCP server so you can query performance and push changes conversationally, instead of exporting CSVs from Seller Central, analyzing them in a chat, and re-entering the changes by hand.
 
-**Stage:** scale — parked until the scale phase opens. Recorded now so it is not re-derived later.
-
 **Why it works:** The export-analyze-re-enter loop is where the hours go and where transcription errors enter; an MCP connection collapses read and write into one conversation, so the marginal cost of asking a question of the data drops to near zero and analysis actually gets done.
 
 **Evidence offered:** Demo showed Claude pulling 220 search terms and writing 21 negations back to the ad account without the operator touching either dashboard. Vendor's own product; no comparative time or outcome data beyond 'this would take 30-40 minutes manually'.

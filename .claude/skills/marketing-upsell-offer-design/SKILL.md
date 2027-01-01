@@ -101,8 +101,6 @@ Held at 6 because **the price arithmetic does not transfer.** At a $50.46 AOV th
 
 ## Replace the stock theme cart with a cart drawer that can carry offers, and use it to show a stacked spend-to-unlock ladder — free shipping first, then a bonus tier — as an 'add $X to unlock' prompt.
 
-**Stage:** offer-aov — parked until the offer-aov phase opens.
-
 **Why it works:** Stock theme carts are weak and cannot carry offers, so the cross-sells described above have nowhere to live at the cart stage. In the cart the buyer has already committed. A visible next-tier reward with the exact gap to reach it gives a concrete reason to add one more item. That raises AOV without a new page and before paid traffic is scaled.
 
 **Evidence offered:** Part of a client turnaround case: installing the Monster Cart drawer was one of the foundations credited with moving a brand from a loss to profit. Results were not isolated per tactic. The hosts openly favour Monster Cart, so vet the vendor recommendation for motive.

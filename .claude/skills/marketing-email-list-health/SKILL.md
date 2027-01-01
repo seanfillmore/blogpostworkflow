@@ -47,8 +47,6 @@ description: Use when deciding what happens to the subscriber relationship rathe
 
 ## Run a sunset flow: after about 120 days of no engagement, send a short re-engagement series with a one-click unsubscribe, then remove anyone who still does not engage.
 
-**Stage:** offer-aov — parked until the offer-aov phase opens.
-
 **Why it works:** Dead subscribers inflate the ESP's subscriber-based bill, so pruning them keeps the paid list to engaged people. The last-chance series rescues some of them before removal. Deliverability is the stronger reason, though the source does not argue it. Removing chronically disengaged contacts is the systematic version of the pruning described in the unsubscribe-spike section above.
 
 **Evidence offered:** Assertion only. The only rationale given is the cost of the email tool.

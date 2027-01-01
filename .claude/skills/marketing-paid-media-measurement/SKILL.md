@@ -109,8 +109,6 @@ description: Use when setting up paid-media reporting, or reading what a running
 
 ## Govern total paid spend as a percentage of total revenue — when that ratio is too high, pull ad spend back and install the conversion and retention foundations before scaling again, even if top-line revenue drops ('go slow to go fast').
 
-**Stage:** scale — parked until the scale phase opens.
-
 **Why it works:** Total ad spend divided by total revenue shows whether the whole business profits from its paid spend, which campaign-level ROAS hides. Cutting back to a sustainable ratio stops the bleed. The conversion and retention foundations then raise the revenue each ad dollar produces, so later scaling compounds profit instead of loss.
 
 **Evidence offered:** One client case: $200K/month at about a $20K loss with ad spend at 50% of revenue. They pulled back to $50K with $8K profit, then to $36K with about $10K profit at 30% spend, and project $80–100K on the rebuilt foundation. Single case, the later figure is a projection.
